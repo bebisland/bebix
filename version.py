@@ -1,9 +1,9 @@
-short_name = "godot"
-name = "Godot Engine"
+short_name = "bebix"
+name = "Bebix"
 major = 4
 minor = 9
 patch = 0
 status = "dev"
 module_config = ""
-website = "https://godotengine.org"
+website = "https://github.com/bebisland/bebix"
 docs = "latest"
