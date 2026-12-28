@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 
 set -euo pipefail
@@ -9,7 +8,11 @@ JOBS="${JOBS:-$(nproc)}"
 
 cd "$ROOT"
 
-for cmd in fzf scons; do
+commands=(scons)
+if (( $# == 0 )); then
+    commands+=(fzf)
+fi
+for cmd in "${commands[@]}"; do
     if ! command -v "$cmd" &>/dev/null; then
         echo "Error: $cmd is not installed."
         exit 1
@@ -84,17 +87,27 @@ build() {
     local -a platform_args=()
     local PATH="$PATH"
     local EM_COMPILER_WRAPPER="${EM_COMPILER_WRAPPER:-}"
+    local CCACHE_DIR="${CCACHE_DIR:-$ROOT/bin/ccache}"
     local CCACHE_TEMPDIR
 
+    if [[ "$profile" == "linux_release" ]] && command -v ld.lld &>/dev/null; then
+        mkdir -p bin/thinlto-cache/linux
+        platform_args+=(
+            "linker=lld"
+            "lto=thin"
+            "linkflags=-Wl,--thinlto-cache-dir=bin/thinlto-cache/linux"
+        )
+    fi
+
     if [[ "$profile" == "web_release" ]]; then
-        mkdir -p bin/thinlto-cache/web
+        local -x EM_CACHE="${EM_CACHE:-$ROOT/bin/emscripten-cache}"
+        mkdir -p "$EM_CACHE" bin/thinlto-cache/web
 
         platform_args+=(
             "platform=web"
             "target=template_release"
             "lto=thin"
             "linkflags=-Wl,--thinlto-cache-dir=bin/thinlto-cache/web"
-            "import_env_vars=EM_COMPILER_WRAPPER"
         )
     fi
 
@@ -132,38 +145,43 @@ build() {
         local ccache_bin
         ccache_bin="$(command -v ccache)"
 
-        mkdir -p "$ROOT/bin/ccache-tmp"
+        mkdir -p "$CCACHE_DIR" "$ROOT/bin/ccache-tmp"
+        export CCACHE_DIR
         export CCACHE_TEMPDIR="$ROOT/bin/ccache-tmp"
 
         local wrapper_dir="$ROOT/bin/ccache-wrappers"
         mkdir -p "$wrapper_dir"
 
         local compiler
-        for compiler in clang clang++; do
-            ln -sf "$ccache_bin" "$wrapper_dir/$compiler"
-        done
-
+        local -a compilers=(clang clang++)
         if [[ "$profile" == "windows_release" ]]; then
-            for compiler in x86_64-w64-mingw32-clang x86_64-w64-mingw32-clang++; do
-                ln -sf "$ccache_bin" "$wrapper_dir/$compiler"
-            done
+            compilers+=(x86_64-w64-mingw32-clang x86_64-w64-mingw32-clang++)
         fi
+        for compiler in "${compilers[@]}"; do
+            if [[ ! "$wrapper_dir/$compiler" -ef "$ccache_bin" ]]; then
+                ln -sf "$ccache_bin" "$wrapper_dir/$compiler"
+            fi
+        done
 
         if [[ "$profile" == "web_release" ]]; then
             export EM_COMPILER_WRAPPER="$ccache_bin"
         fi
+        platform_args+=("import_env_vars=CCACHE_DIR,CCACHE_TEMPDIR,EM_COMPILER_WRAPPER")
 
         export PATH="$wrapper_dir:$PATH"
-        echo "Compiler cache: ccache"
+        echo "Compiler cache: $CCACHE_DIR"
     else
         echo "Compiler cache: Disabled"
     fi
 
+    local -a builder=(scons)
     if command -v ninja &>/dev/null &&
        [[ "${USE_NINJA:-1}" == "1" ]]; then
+        builder=(python3 bebix/ninja_build.py "$profile" "$JOBS")
         ninja_args+=(
             "ninja=yes"
-            "ninja_auto_run=yes"
+            "ninja_auto_run=no"
+            "bebix_ninja=yes"
             "ninja_file=build.$profile.ninja"
         )
         echo "Build backend: Ninja"
@@ -174,7 +192,7 @@ build() {
 
     echo
 
-    run_build "$profile" scons \
+    run_build "$profile" "${builder[@]}" \
         profile="$PROFILES/$profile.py" \
         "${platform_args[@]}" \
         "${ninja_args[@]}" \
@@ -197,47 +215,55 @@ build_all() {
     build_release_templates
 }
 
-selection="$(
-    printf '%s\n' \
-        "All" \
-        "Editor" \
-        "Release Template - Linux" \
-        "Release Template - Windows" \
-        "Release Template - Web" \
-        "Release Templates - All" \
-        "Exit" |
-    fzf \
-        --height=~20 \
-        --layout=reverse \
-        --border=rounded \
-        --border-label=" Bebix Build System " \
-        --prompt="Build > " \
-        --pointer=">" \
-        --no-multi \
-        --info=hidden
-)" || exit 0
+if (( $# )); then
+    selection="$1"
+else
+    selection="$(
+        printf '%s\n' \
+            "All" \
+            "Editor" \
+            "Release Template - Linux" \
+            "Release Template - Windows" \
+            "Release Template - Web" \
+            "Release Templates - All" \
+            "Exit" |
+        fzf \
+            --height=~20 \
+            --layout=reverse \
+            --border=rounded \
+            --border-label=" Bebix Build System " \
+            --prompt="Build > " \
+            --pointer=">" \
+            --no-multi \
+            --info=hidden
+    )" || exit 0
+fi
 
 case "$selection" in
-    "All")
+    "All"|all)
         build_all
         ;;
-    "Release Templates - All")
+    "Release Templates - All"|templates)
         build_release_templates
         ;;
-    "Editor")
+    "Editor"|editor)
         build editor
         ;;
-    "Release Template - Linux")
+    "Release Template - Linux"|linux|linux_release)
         build linux_release
         ;;
-    "Release Template - Windows")
+    "Release Template - Windows"|windows|windows_release)
         build windows_release
         ;;
-    "Release Template - Web")
+    "Release Template - Web"|web|web_release)
         build web_release
         ;;
     "Exit")
         exit 0
+        ;;
+    *)
+        echo "Usage: $0 [all|editor|templates|linux|windows|web]" >&2
+        exit 1
         ;;
 esac
 

@@ -600,12 +600,20 @@ def add_program(env, name, sources, **args):
 def CommandNoCache(env, target, sources, command, **args):
     result = env.Command(target, sources, command, **args)
     env.NoCache(result)
+    if env.get("bebix_ninja"):
+        # Let generated_wrapper compare the previous contents before writing.
+        env.Precious([node for node in result if ".gen." in node.name])
     return result
+
+
+generator_names = set()
 
 
 def Run(env, function, comstr="$GENCOMSTR"):
     from SCons.Script import Action
 
+    if env.get("bebix_ninja") and callable(function):
+        generator_names.add(function.__name__)
     return Action(function, comstr)
 
 

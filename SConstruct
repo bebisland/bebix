@@ -141,9 +141,6 @@ env.__class__.module_check_dependencies = methods.module_check_dependencies
 env["x86_libtheora_opt_gcc"] = False
 env["x86_libtheora_opt_vc"] = False
 
-# avoid issues when building with different versions of python out of the same directory
-env.SConsignFile(File(f"#.sconsign{pickle.HIGHEST_PROTOCOL}.dblite").abspath)
-
 # Build options
 
 customs = ["custom.py"]
@@ -257,6 +254,7 @@ opts.Add(BoolVariable("fast_unsafe", "Enable unsafe options for faster increment
 opts.Add(BoolVariable("ninja", "Use the ninja backend for faster rebuilds", False))
 opts.Add(BoolVariable("ninja_auto_run", "Run ninja automatically after generating the ninja file", True))
 opts.Add("ninja_file", "Path to the generated ninja file", "build.ninja")
+opts.Add(BoolVariable("bebix_ninja", "Use the Bebix profile's incremental Ninja build", False))
 opts.Add(BoolVariable("compiledb", "Generate compilation DB (`compile_commands.json`) for external tools", False))
 opts.Add(BoolVariable("compiledb_gen_only", "Exit after building the compilation database", False))
 opts.Add(
@@ -394,6 +392,13 @@ if env["bebix"]:
     platform_doc_class_path = {
         name: path for name, path in platform_doc_class_path.items() if path.split("/")[1] not in excluded_platforms
     }
+
+# Ninja graph generation stores dummy signatures. Keep them out of the
+# database shared by the real source generators across profiles.
+sign_dir = "#"
+if env["bebix_ninja"]:
+    sign_dir = "#.ninja/" + (env["ninja_file"] + "/" if env["ninja"] else "")
+env.SConsignFile(File(f"{sign_dir}.sconsign{pickle.HIGHEST_PROTOCOL}.dblite").abspath)
 
 # Setup caching logic early to catch everything.
 methods.prepare_cache(env)
@@ -1242,6 +1247,14 @@ if env["ninja"]:
     SetOption("experimental", "ninja")
     env["NINJA_FILE_NAME"] = env["ninja_file"]
     env["NINJA_DISABLE_AUTO_RUN"] = not env["ninja_auto_run"]
+    if env["bebix_ninja"]:
+        # build.sh launches Ninja with the same PATH. Avoid embedding the
+        # entire shell search path in every compiler command's signature.
+        env["ENV"]["PATH"] = os.environ["PATH"]
+        env["NINJA_DIR"] = "#.ninja/" + env["ninja_file"]
+        if env["platform"] == "web":
+            # Emscripten uses the generic cc/c++ tools, which don't set CCDEPFLAGS.
+            env["CCDEPFLAGS"] = "-MMD -MF ${TARGET}.d -MT ${TARGET}"
     env.Tool("ninja", env["ninja_file"])
 
 # Threads
@@ -1280,6 +1293,11 @@ if env["tests"]:
 SConscript("main/SCsub")
 
 SConscript("platform/" + env["platform"] + "/SCsub")  # Build selected platform.
+
+if env["bebix_ninja"] and env.get("GENERATING_NINJA"):
+    from bebix.ninja_build import configure_ninja
+
+    configure_ninja(env, methods.generator_names)
 
 # Microsoft Visual Studio Project Generation
 if env["vsproj"]:
