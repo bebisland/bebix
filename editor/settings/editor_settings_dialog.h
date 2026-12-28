@@ -33,7 +33,9 @@
 #include "editor/inspector/editor_inspector.h"
 #include "scene/gui/dialogs.h"
 
+#ifndef BEBIX
 class CheckButton;
+#endif // BEBIX
 class EditorEventSearchBar;
 class EventListenerLineEdit;
 class InputEventConfigurationDialog;
@@ -54,7 +56,9 @@ class EditorSettingsDialog : public AcceptDialog {
 	Control *tab_shortcuts = nullptr;
 
 	LineEdit *search_box = nullptr;
+#ifndef BEBIX
 	CheckButton *advanced_switch = nullptr;
+#endif // BEBIX
 	SectionedInspector *inspector = nullptr;
 	EditorEventSearchBar *shortcut_search_bar = nullptr;
 
@@ -103,7 +107,9 @@ class EditorSettingsDialog : public AcceptDialog {
 	void _tabs_tab_changed(int p_tab);
 	void _focus_current_search_box();
 
+#ifndef BEBIX
 	void _advanced_toggled(bool p_button_pressed);
+#endif // BEBIX
 
 	void _update_dynamic_property_hints();
 	PropertyInfo _create_mouse_shortcut_property_info(const String &p_property_name, const String &p_shortcut_1_name, const String &p_shortcut_2_name);
@@ -137,7 +143,9 @@ public:
 	void popup_edit_settings();
 	static void update_3d_navigation_preset();
 	void set_current_section(const String &p_section);
+#ifndef BEBIX
 	void set_advanced_mode_enabled(bool p_enabled);
+#endif // BEBIX
 	static EditorSettingsDialog *get_singleton() { return singleton; }
 
 	EditorSettingsDialog();

@@ -32,7 +32,9 @@
 
 #include "scene/gui/split_container.h"
 
+#ifndef BEBIX
 class CheckButton;
+#endif // BEBIX
 class EditorInspector;
 class LineEdit;
 class SectionedInspectorFilter;
@@ -50,24 +52,32 @@ class SectionedInspector : public HSplitContainer {
 	HashMap<String, TreeItem *> section_map;
 	EditorInspector *inspector = nullptr;
 	LineEdit *search_box = nullptr;
+#ifndef BEBIX
 	CheckButton *advanced_toggle = nullptr;
+#endif // BEBIX
 
 	String selected_category;
 
+#ifndef BEBIX
 	bool restrict_to_basic = false;
+#endif // BEBIX
 
 	static void _bind_methods();
 	void _section_selected();
 
+#ifndef BEBIX
 	void _search_changed(const String &p_what);
 	void _advanced_toggled(bool p_toggled_on);
+#endif // BEBIX
 
 protected:
 	void _notification(int p_notification);
 
 public:
 	void register_search_box(LineEdit *p_box);
+#ifndef BEBIX
 	void register_advanced_toggle(CheckButton *p_toggle);
+#endif // BEBIX
 
 	EditorInspector *get_inspector();
 	void edit(Object *p_object);

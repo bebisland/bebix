@@ -1487,6 +1487,11 @@ void EditorSettings::create() {
 		singleton->erase("run/platforms/linuxbsd/prefer_wayland");
 #endif // BEBIX
 		singleton->erase("interface/theme/matugen");
+#ifdef BEBIX
+		singleton->erase("_editor_settings_advanced_mode");
+		singleton->erase("_project_settings_advanced_mode");
+		singleton->erase("_export_preset_advanced_mode");
+#endif // BEBIX
 		print_verbose("EditorSettings: Load OK!");
 
 		singleton->init_shortcuts();

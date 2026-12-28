@@ -132,8 +132,12 @@ bool EditorInspector::_resource_properties_matches(const Ref<Resource> &p_resour
 
 			continue;
 
+#ifndef BEBIX
 		} else if (p.name.begins_with("metadata/_") || !(p.usage & PROPERTY_USAGE_EDITOR) || _is_property_disabled_by_feature_profile(p.name) ||
 				(p_filter.is_empty() && restrict_to_basic && !(p.usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING))) {
+#else
+		} else if (p.name.begins_with("metadata/_") || !(p.usage & PROPERTY_USAGE_EDITOR) || _is_property_disabled_by_feature_profile(p.name)) {
+#endif // BEBIX
 			// Ignore properties that are not supposed to be in the inspector.
 			continue;
 		}
@@ -4609,8 +4613,12 @@ void EditorInspector::update_tree() {
 			List<PropertyInfo>::Element *N = E_property->next();
 			bool valid = true;
 			while (N) {
+#ifndef BEBIX
 				if (!N->get().name.begins_with("metadata/_") && N->get().usage & PROPERTY_USAGE_EDITOR &&
 						(!filter.is_empty() || !restrict_to_basic || (N->get().usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING))) {
+#else
+				if (!N->get().name.begins_with("metadata/_") && (N->get().usage & PROPERTY_USAGE_EDITOR)) {
+#endif // BEBIX
 					break;
 				}
 				// Treat custom categories as second-level ones. Do not skip a normal category if it is followed by a custom one.
@@ -4682,8 +4690,12 @@ void EditorInspector::update_tree() {
 
 			continue;
 
+#ifndef BEBIX
 		} else if (p.name.begins_with("metadata/_") || !(p.usage & PROPERTY_USAGE_EDITOR) || _is_property_disabled_by_feature_profile(p.name) ||
 				(filter.is_empty() && restrict_to_basic && !(p.usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING))) {
+#else
+		} else if (p.name.begins_with("metadata/_") || !(p.usage & PROPERTY_USAGE_EDITOR) || _is_property_disabled_by_feature_profile(p.name)) {
+#endif // BEBIX
 			// Ignore properties that are not supposed to be in the inspector.
 			continue;
 		}
@@ -6473,11 +6485,13 @@ void EditorInspector::_feature_profile_changed() {
 	update_tree();
 }
 
+#ifndef BEBIX
 void EditorInspector::set_restrict_to_basic_settings(bool p_restrict) {
 	restrict_to_basic = p_restrict;
 	update_tree();
 }
 
+#endif // BEBIX
 void EditorInspector::set_property_clipboard(EditorInspector::PropertyClipboard::Type p_type, const Variant &p_value) {
 	property_clipboard.type = p_type;
 	property_clipboard.value = p_value;

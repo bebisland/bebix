@@ -44,7 +44,9 @@
 #include "editor/settings/editor_settings_dialog.h"
 #include "editor/settings/gdextension/project_settings_gdextension.h"
 #include "editor/themes/editor_scale.h"
+#ifndef BEBIX
 #include "scene/gui/check_button.h"
+#endif // BEBIX
 #include "servers/movie_writer/movie_writer.h"
 
 void ProjectSettingsEditor::connect_filesystem_dock_signals(FileSystemDock *p_fs_dock) {
@@ -138,10 +140,12 @@ void ProjectSettingsEditor::_setting_edited(const String &p_name) {
 	queue_save();
 }
 
+#ifndef BEBIX
 void ProjectSettingsEditor::_update_advanced(bool p_is_advanced) {
 	custom_properties->set_visible(p_is_advanced);
 }
 
+#endif // BEBIX
 void ProjectSettingsEditor::_on_category_changed(const String &p_new_category) {
 	general_settings_inspector->get_inspector()->set_use_deletable_properties(p_new_category.begins_with(ProjectSettings::EDITOR_SETTING_OVERRIDE_PREFIX));
 }
@@ -159,12 +163,14 @@ void ProjectSettingsEditor::_on_editor_override_deleted(const String &p_setting)
 	undo_redo->commit_action();
 }
 
+#ifndef BEBIX
 void ProjectSettingsEditor::_advanced_toggled(bool p_button_pressed) {
 	EditorSettings::get_singleton()->set("_project_settings_advanced_mode", p_button_pressed);
 	EditorSettings::get_singleton()->save();
 	_update_advanced(p_button_pressed);
 }
 
+#endif // BEBIX
 void ProjectSettingsEditor::_setting_selected(const String &p_path) {
 	if (p_path.is_empty()) {
 		return;
@@ -738,11 +744,15 @@ ProjectSettingsEditor::ProjectSettingsEditor(EditorData *p_data) {
 	search_box->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	search_bar->add_child(search_box);
 
+#ifndef BEBIX
 	advanced = memnew(CheckButton);
 	advanced->set_text(TTRC("Advanced Settings"));
 	search_bar->add_child(advanced);
 
 	custom_properties = memnew(HBoxContainer);
+#else
+	HBoxContainer *custom_properties = memnew(HBoxContainer);
+#endif // BEBIX
 	general_editor->add_child(custom_properties);
 
 	property_box = memnew(LineEdit);
@@ -779,7 +789,9 @@ ProjectSettingsEditor::ProjectSettingsEditor(EditorData *p_data) {
 	general_settings_inspector = memnew(SectionedInspector);
 	general_settings_inspector->set_v_size_flags(Control::SIZE_EXPAND_FILL);
 	general_settings_inspector->register_search_box(search_box);
+#ifndef BEBIX
 	general_settings_inspector->register_advanced_toggle(advanced);
+#endif // BEBIX
 	general_settings_inspector->connect("category_changed", callable_mp(this, &ProjectSettingsEditor::_on_category_changed));
 	general_settings_inspector->get_inspector()->set_use_filter(true);
 	general_settings_inspector->get_inspector()->set_mark_unsaved(false);
@@ -878,6 +890,7 @@ ProjectSettingsEditor::ProjectSettingsEditor(EditorData *p_data) {
 	set_ok_button_text(TTRC("Close"));
 	set_hide_on_ok(true);
 
+#ifndef BEBIX
 	bool use_advanced = EDITOR_DEF("_project_settings_advanced_mode", false);
 	if (use_advanced) {
 		advanced->set_pressed(true);
@@ -886,6 +899,7 @@ ProjectSettingsEditor::ProjectSettingsEditor(EditorData *p_data) {
 
 	_update_advanced(use_advanced);
 
+#endif // BEBIX
 	import_defaults_editor = memnew(ImportDefaultsEditor);
 	import_defaults_editor->set_name(TTRC("Import Defaults"));
 	tab_container->add_child(import_defaults_editor);

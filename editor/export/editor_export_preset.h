@@ -88,7 +88,9 @@ private:
 	HashMap<StringName, bool> update_visibility;
 
 	String name;
+#ifndef BEBIX
 	bool options_search_active = false;
+#endif // BEBIX
 
 	String custom_features;
 
@@ -150,7 +152,9 @@ public:
 	bool is_runnable() const;
 
 	bool are_advanced_options_enabled() const;
+#ifndef BEBIX
 	void set_options_search_active(bool p_active);
+#endif // BEBIX
 
 	void set_dedicated_server(bool p_enable);
 	bool is_dedicated_server() const;

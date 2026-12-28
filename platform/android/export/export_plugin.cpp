@@ -898,8 +898,12 @@ bool EditorExportPlatformAndroid::_has_manage_external_storage_permission(const 
 
 bool EditorExportPlatformAndroid::_uses_vulkan(const Ref<EditorExportPreset> &p_preset) const {
 	String rendering_method = get_project_setting(p_preset, "rendering/renderer/rendering_method.mobile");
+#ifndef BEBIX
 	String rendering_driver = get_project_setting(p_preset, "rendering/rendering_device/driver.android");
 	return (rendering_method == "forward_plus" || rendering_method == "mobile") && rendering_driver == "vulkan";
+#else
+	return (rendering_method == "forward_plus" || rendering_method == "mobile");
+#endif // BEBIX
 }
 
 void EditorExportPlatformAndroid::_notification(int p_what) {
@@ -2919,7 +2923,11 @@ bool EditorExportPlatformAndroid::has_valid_project_configuration(const Ref<Edit
 	if (!ResourceImporterTextureSettings::should_import_etc2_astc()) {
 		valid = false;
 		if (EditorNode::is_cmdline_mode()) {
+#ifndef BEBIX
 			err += TTR("ETC2/ASTC texture compression is required for Android export. In the Project Settings, search for 'ETC2' in the search field, or enable 'Advanced Settings', and go to Rendering > Textures > VRAM Compression to enable 'Import ETC2 ASTC'.") + "\n";
+#else
+			err += TTR("ETC2/ASTC texture compression is required for Android export. In the Project Settings, go to Rendering > Textures > VRAM Compression and enable 'Import ETC2 ASTC'.") + "\n";
+#endif // BEBIX
 		}
 	}
 

@@ -736,6 +736,7 @@ void ConnectDialog::init(const ConnectionData &p_cd, const PackedStringArray &p_
 void ConnectDialog::popup_dialog(const String &p_for_signal) {
 	from_signal->set_text(p_for_signal);
 	warning_label->add_theme_color_override(SceneStringName(font_color), warning_label->get_theme_color(SNAME("warning_color"), EditorStringName(Editor)));
+#ifndef BEBIX
 	error_label->add_theme_color_override(SceneStringName(font_color), error_label->get_theme_color(SNAME("error_color"), EditorStringName(Editor)));
 	filter_nodes->clear();
 
@@ -768,6 +769,9 @@ void ConnectDialog::_advanced_pressed() {
 	}
 
 	EditorSettings::get_singleton()->set_project_metadata("editor_metadata", "use_advanced_connections", advanced->is_pressed());
+#else
+	filter_nodes->clear();
+#endif // BEBIX
 
 	popup_centered();
 }
@@ -795,7 +799,9 @@ ConnectDialog::ConnectDialog() {
 	tree->set_v_size_flags(Control::SIZE_FILL | Control::SIZE_EXPAND);
 	tree->get_scene_tree()->connect("item_activated", callable_mp(this, &ConnectDialog::_item_activated));
 	tree->connect("node_selected", callable_mp(this, &ConnectDialog::_tree_node_selected));
+#ifndef BEBIX
 	tree->set_connect_to_script_mode(true);
+#endif // BEBIX
 	tree->get_scene_tree()->set_theme_type_variation("TreeSecondary");
 
 	HBoxContainer *hbc_filter = memnew(HBoxContainer);
@@ -813,8 +819,12 @@ ConnectDialog::ConnectDialog() {
 	focus_current->set_text(TTR("Go to Source"));
 	focus_current->connect(SceneStringName(pressed), callable_mp(this, &ConnectDialog::_focus_currently_connected));
 
+#ifndef BEBIX
 	Node *mc = vbc_left->add_margin_child(TTR("Connect to Script:"), hbc_filter, false);
 	connect_to_label = Object::cast_to<Label>(vbc_left->get_child(mc->get_index() - 1));
+#else
+	vbc_left->add_margin_child(TTR("Connect to Node:"), hbc_filter, false);
+#endif // BEBIX
 	vbc_left->add_child(tree);
 
 	warning_label = memnew(Label);
@@ -822,12 +832,14 @@ ConnectDialog::ConnectDialog() {
 	vbc_left->add_child(warning_label);
 	warning_label->hide();
 
+#ifndef BEBIX
 	error_label = memnew(Label);
 	error_label->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
 	error_label->set_text(TTR("Scene does not contain any script."));
 	vbc_left->add_child(error_label);
 	error_label->hide();
 
+#endif // BEBIX
 	method_popup = memnew(AcceptDialog);
 	method_popup->set_title(TTR("Select Method"));
 	method_popup->set_min_size(Vector2(400, 600) * EDSCALE);
@@ -874,7 +886,9 @@ ConnectDialog::ConnectDialog() {
 	main_hb->add_child(vbc_right);
 	vbc_right->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	vbc_right->set_custom_minimum_size(Vector2(150 * EDSCALE, 0));
+#ifndef BEBIX
 	vbc_right->hide();
+#endif // BEBIX
 
 	HBoxContainer *add_bind_hb = memnew(HBoxContainer);
 
@@ -922,12 +936,14 @@ ConnectDialog::ConnectDialog() {
 	hbc_method->add_child(open_method_tree);
 	open_method_tree->connect(SceneStringName(pressed), callable_mp(this, &ConnectDialog::_open_method_popup));
 
+#ifndef BEBIX
 	advanced = memnew(CheckButton(TTR("Advanced")));
 	vbc_left->add_child(advanced);
 	advanced->set_h_size_flags(Control::SIZE_SHRINK_BEGIN | Control::SIZE_EXPAND);
 	advanced->set_pressed(EditorSettings::get_singleton()->get_project_metadata("editor_metadata", "use_advanced_connections", false));
 	advanced->connect(SceneStringName(pressed), callable_mp(this, &ConnectDialog::_advanced_pressed));
 
+#endif // BEBIX
 	FlowContainer *fc_flags = memnew(FlowContainer);
 	vbc_right->add_child(fc_flags);
 

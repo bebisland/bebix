@@ -48,10 +48,15 @@ class EditorLocaleDialog : public ConfirmationDialog {
 	};
 
 	HBoxContainer *hb_locale = nullptr;
+#ifndef BEBIX
 	VBoxContainer *vb_script_list = nullptr;
 	OptionButton *filter_mode = nullptr;
 	Button *edit_filters = nullptr;
 	Button *advanced = nullptr;
+#else
+	OptionButton *filter_mode = nullptr;
+	Button *edit_filters = nullptr;
+#endif // BEBIX
 	LineEdit *lang_code = nullptr;
 	LineEdit *script_code = nullptr;
 	LineEdit *country_code = nullptr;
@@ -78,7 +83,9 @@ protected:
 	void _filter_cnt_option_changed();
 	void _filter_mode_changed(int p_mode);
 	void _edit_filters(bool p_checked);
+#ifndef BEBIX
 	void _toggle_advanced(bool p_checked);
+#endif // BEBIX
 
 	void _update_tree();
 

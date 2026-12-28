@@ -47,7 +47,9 @@ class RenameDialog : public ConfirmationDialog {
 
 	virtual void ok_pressed() override { rename(); }
 	void _cancel_pressed() {}
+#ifndef BEBIX
 	void _features_toggled(bool pressed);
+#endif // BEBIX
 	void _insert_text(const String &text);
 	void _update_substitute();
 	bool _is_main_field(LineEdit *line_edit);
@@ -69,7 +71,9 @@ class RenameDialog : public ConfirmationDialog {
 	LineEdit *lne_prefix = nullptr;
 	LineEdit *lne_suffix = nullptr;
 
+#ifndef BEBIX
 	TabContainer *tabc_features = nullptr;
+#endif // BEBIX
 
 	CheckBox *cbut_substitute = nullptr;
 	CheckButton *cbut_regex = nullptr;

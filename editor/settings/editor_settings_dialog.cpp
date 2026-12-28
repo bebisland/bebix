@@ -52,7 +52,9 @@
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/debugger/view_3d_controller.h"
+#ifndef BEBIX
 #include "scene/gui/check_button.h"
+#endif // BEBIX
 #include "scene/gui/panel_container.h"
 #include "scene/gui/tab_container.h"
 #include "scene/gui/texture_rect.h"
@@ -253,10 +255,12 @@ void EditorSettingsDialog::popup_edit_settings() {
 	_focus_current_search_box();
 }
 
+#ifndef BEBIX
 void EditorSettingsDialog::set_advanced_mode_enabled(bool p_enabled) {
 	advanced_switch->set_pressed(p_enabled);
 }
 
+#endif // BEBIX
 void EditorSettingsDialog::set_current_section(const String &p_section) {
 	inspector->set_current_section(p_section);
 }
@@ -971,10 +975,12 @@ void EditorSettingsDialog::_focus_current_search_box() {
 	}
 }
 
+#ifndef BEBIX
 void EditorSettingsDialog::_advanced_toggled(bool p_button_pressed) {
 	EditorSettings::get_singleton()->set("_editor_settings_advanced_mode", p_button_pressed);
 }
 
+#endif // BEBIX
 void EditorSettingsDialog::_editor_restart() {
 	emit_signal("restart_requested");
 }
@@ -1025,6 +1031,7 @@ EditorSettingsDialog::EditorSettingsDialog() {
 	search_box->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	hbc->add_child(search_box);
 
+#ifndef BEBIX
 	advanced_switch = memnew(CheckButton(TTRC("Advanced Settings")));
 	hbc->add_child(advanced_switch);
 
@@ -1032,11 +1039,14 @@ EditorSettingsDialog::EditorSettingsDialog() {
 	advanced_switch->set_pressed(use_advanced);
 	advanced_switch->connect(SceneStringName(toggled), callable_mp(this, &EditorSettingsDialog::_advanced_toggled));
 
+#endif // BEBIX
 	inspector = memnew(SectionedInspector);
 	inspector->get_inspector()->set_use_filter(true);
 	inspector->get_inspector()->set_mark_unsaved(false);
 	inspector->register_search_box(search_box);
+#ifndef BEBIX
 	inspector->register_advanced_toggle(advanced_switch);
+#endif // BEBIX
 	inspector->set_v_size_flags(Control::SIZE_EXPAND_FILL);
 	tab_general->add_child(inspector);
 	inspector->get_inspector()->connect("restart_requested", callable_mp(this, &EditorSettingsDialog::_editor_restart_request));

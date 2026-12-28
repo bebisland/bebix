@@ -33,10 +33,15 @@
 
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
+#ifdef BEBIX
+#include "core/io/file_access.h"
+#endif // BEBIX
 #include "core/object/class_db.h"
 #include "core/os/os.h"
 #include "editor/export/editor_export.h"
+#ifndef BEBIX
 #include "editor/settings/editor_settings.h"
+#endif // BEBIX
 
 bool EditorExportPreset::_set(const StringName &p_name, const Variant &p_value) {
 	values[p_name] = p_value;
@@ -334,6 +339,7 @@ bool EditorExportPreset::is_runnable() const {
 }
 
 bool EditorExportPreset::are_advanced_options_enabled() const {
+#ifndef BEBIX
 	return options_search_active || EDITOR_GET("_export_preset_advanced_mode");
 }
 
@@ -344,6 +350,9 @@ void EditorExportPreset::set_options_search_active(bool p_active) {
 
 	options_search_active = p_active;
 	notify_property_list_changed();
+#else
+	return true;
+#endif // BEBIX
 }
 
 void EditorExportPreset::set_dedicated_server(bool p_enable) {

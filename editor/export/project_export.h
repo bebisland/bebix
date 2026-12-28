@@ -88,7 +88,9 @@ class ProjectExportDialog : public ConfirmationDialog {
 	EditorPropertyPath *export_path = nullptr;
 	EditorInspector *parameters = nullptr;
 	CheckButton *runnable = nullptr;
+#ifndef BEBIX
 	CheckButton *advanced_options = nullptr;
+#endif // BEBIX
 
 	Label *empty_label = nullptr;
 
@@ -148,8 +150,10 @@ class ProjectExportDialog : public ConfirmationDialog {
 
 	bool exporting = false;
 
+#ifndef BEBIX
 	void _advanced_options_pressed();
 	void _options_filter_changed(const String &p_filter);
+#endif // BEBIX
 	void _runnable_pressed();
 	void _update_parameters(const String &p_edited_property);
 	void _name_changed(const String &p_string);

@@ -309,7 +309,9 @@ void ProjectExportDialog::_edit_preset(int p_index) {
 	updating = true;
 
 	presets->select(p_index);
+#ifndef BEBIX
 	_options_filter_changed(options_filter->get_text());
+#endif // BEBIX
 	duplicate_preset->set_disabled(false);
 	delete_preset->set_disabled(false);
 	get_ok_button()->set_disabled(false);
@@ -557,6 +559,7 @@ void ProjectExportDialog::_update_parameters(const String &p_edited_property) {
 	_update_current_preset();
 }
 
+#ifndef BEBIX
 void ProjectExportDialog::_advanced_options_pressed() {
 	if (updating) {
 		return;
@@ -571,6 +574,7 @@ void ProjectExportDialog::_advanced_options_pressed() {
 	_update_presets();
 }
 
+#endif // BEBIX
 #ifndef ANDROID_ENABLED
 void ProjectExportDialog::_update_android_sdk_error_container() {
 	if (android_sdk_error_container->is_visible() && (AndroidSDKManager::is_android_sdk_setup() || AndroidSDKManager::is_java_sdk_setup())) {
@@ -579,6 +583,7 @@ void ProjectExportDialog::_update_android_sdk_error_container() {
 }
 #endif
 
+#ifndef BEBIX
 void ProjectExportDialog::_options_filter_changed(const String &p_filter) {
 	const bool search_active = !p_filter.is_empty();
 	advanced_options->set_disabled(search_active);
@@ -599,6 +604,7 @@ void ProjectExportDialog::_options_filter_changed(const String &p_filter) {
 	}
 }
 
+#endif // BEBIX
 void ProjectExportDialog::_runnable_pressed() {
 	if (updating) {
 		return;
@@ -1699,6 +1705,7 @@ ProjectExportDialog::ProjectExportDialog() {
 	runnable->set_tooltip_text(TTRC("If checked, the preset will be available for use in remote deploy.\nOnly one preset per platform may be marked as runnable."));
 	runnable->connect(SceneStringName(pressed), callable_mp(this, &ProjectExportDialog::_runnable_pressed));
 
+#ifndef BEBIX
 	advanced_options = memnew(CheckButton);
 	advanced_options->set_text(TTRC("Advanced Options"));
 	advanced_options->set_tooltip_text(TTRC("If checked, the advanced options will be shown."));
@@ -1708,6 +1715,10 @@ ProjectExportDialog::ProjectExportDialog() {
 	HBoxContainer *preset_configs_container = memnew(HBoxContainer);
 	preset_configs_container->add_spacer(true);
 	preset_configs_container->add_child(advanced_options);
+#else
+	HBoxContainer *preset_configs_container = memnew(HBoxContainer);
+	preset_configs_container->add_spacer(true);
+#endif // BEBIX
 	preset_configs_container->add_child(runnable);
 	top_settings->add_child(preset_configs_container);
 
@@ -1739,7 +1750,9 @@ ProjectExportDialog::ProjectExportDialog() {
 	options_filter->set_clear_button_enabled(true);
 	options_filter->set_virtual_keyboard_show_on_focus(false);
 	options_filter->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+#ifndef BEBIX
 	options_filter->connect(SceneStringName(text_changed), callable_mp(this, &ProjectExportDialog::_options_filter_changed));
+#endif // BEBIX
 	parameters_vb->add_child(options_filter);
 
 	parameters = memnew(EditorInspector);

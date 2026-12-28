@@ -116,11 +116,15 @@ RenameDialog::RenameDialog(SceneTreeEditor *p_scene_tree_editor) {
 	cbut_regex->set_text(TTR("Use Regular Expressions"));
 	vbc->add_child(cbut_regex);
 
+#ifndef BEBIX
 	CheckButton *cbut_collapse_features = memnew(CheckButton);
 	cbut_collapse_features->set_text(TTR("Advanced Options"));
 	vbc->add_child(cbut_collapse_features);
 
 	tabc_features = memnew(TabContainer);
+#else
+	TabContainer *tabc_features = memnew(TabContainer);
+#endif // BEBIX
 	tabc_features->set_theme_type_variation("TabContainerInner");
 	tabc_features->set_use_hidden_tabs_for_min_size(true);
 	vbc->add_child(tabc_features);
@@ -312,8 +316,10 @@ RenameDialog::RenameDialog(SceneTreeEditor *p_scene_tree_editor) {
 
 	// ---- Connections
 
+#ifndef BEBIX
 	cbut_collapse_features->connect(SceneStringName(toggled), callable_mp(this, &RenameDialog::_features_toggled));
 
+#endif // BEBIX
 	// Substitute Buttons
 
 	lne_search->connect(SceneStringName(focus_entered), callable_mp(this, &RenameDialog::_update_substitute));
@@ -343,7 +349,9 @@ RenameDialog::RenameDialog(SceneTreeEditor *p_scene_tree_editor) {
 	but_reset->connect(SceneStringName(pressed), callable_mp(this, &RenameDialog::reset));
 
 	reset();
+#ifndef BEBIX
 	_features_toggled(false);
+#endif // BEBIX
 }
 
 void RenameDialog::_bind_methods() {
@@ -654,6 +662,7 @@ void RenameDialog::_insert_text(const String &text) {
 		_update_preview();
 	}
 }
+#ifndef BEBIX
 
 void RenameDialog::_features_toggled(bool pressed) {
 	if (pressed) {
@@ -667,3 +676,4 @@ void RenameDialog::_features_toggled(bool pressed) {
 	new_size.y = 0;
 	set_size(new_size);
 }
+#endif // BEBIX

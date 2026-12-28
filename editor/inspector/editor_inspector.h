@@ -857,7 +857,9 @@ private:
 	String object_class;
 	static inline PropertyClipboard property_clipboard;
 
+#ifndef BEBIX
 	bool restrict_to_basic = false;
+#endif // BEBIX
 
 	void _edit_set(const String &p_name, const Variant &p_value, bool p_refresh_all, const String &p_changed_field);
 
@@ -1002,7 +1004,9 @@ public:
 
 	void set_use_deletable_properties(bool p_enabled);
 
+#ifndef BEBIX
 	void set_restrict_to_basic_settings(bool p_restrict);
+#endif // BEBIX
 
 	EditorInspector();
 };

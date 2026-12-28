@@ -12,7 +12,7 @@
 		<method name="are_advanced_options_enabled" qualifiers="const">
 			<return type="bool" />
 			<description>
-				Returns [code]true[/code] if the "Advanced" toggle is enabled in the export dialog.
+				Returns [code]true[/code]. The export dialog always shows advanced options.
 			</description>
 		</method>
 		<method name="get_custom_features" qualifiers="const">

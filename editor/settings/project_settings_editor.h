@@ -75,9 +75,13 @@ class ProjectSettingsEditor : public AcceptDialog {
 	ProjectSettingsGDExtension *gdextension_settings = nullptr;
 
 	LineEdit *search_box = nullptr;
+#ifndef BEBIX
 	CheckButton *advanced = nullptr;
 
 	HBoxContainer *custom_properties = nullptr;
+#else
+
+#endif // BEBIX
 	LineEdit *property_box = nullptr;
 	OptionButton *feature_box = nullptr;
 	EditorVariantTypeOptionButton *type_box = nullptr;
@@ -98,8 +102,10 @@ class ProjectSettingsEditor : public AcceptDialog {
 	void _on_category_changed(const String &p_new_category);
 	void _on_editor_override_deleted(const String &p_setting);
 
+#ifndef BEBIX
 	void _advanced_toggled(bool p_button_pressed);
 	void _update_advanced(bool p_is_advanced);
+#endif // BEBIX
 	void _property_box_changed(const String &p_text);
 	void _update_property_box();
 	void _feature_selected(int p_index);

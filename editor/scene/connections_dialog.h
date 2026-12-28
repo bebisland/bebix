@@ -110,7 +110,9 @@ public:
 	};
 
 private:
+#ifndef BEBIX
 	Label *connect_to_label = nullptr;
+#endif // BEBIX
 	LineEdit *from_signal = nullptr;
 	LineEdit *filter_nodes = nullptr;
 	Object *source = nullptr;
@@ -120,7 +122,9 @@ private:
 	LineEdit *dst_method = nullptr;
 	ConnectDialogBinds *cdbinds = nullptr;
 	bool edit_mode = false;
+#ifndef BEBIX
 	bool first_popup = true;
+#endif // BEBIX
 	NodePath dst_path;
 	VBoxContainer *vbc_right = nullptr;
 	SceneTreeEditor *tree = nullptr;
@@ -140,11 +144,15 @@ private:
 	CheckBox *deferred = nullptr;
 	CheckBox *one_shot = nullptr;
 	CheckBox *append_source = nullptr;
+#ifndef BEBIX
 	CheckButton *advanced = nullptr;
+#endif // BEBIX
 	Vector<Control *> bind_controls;
 
 	Label *warning_label = nullptr;
+#ifndef BEBIX
 	Label *error_label = nullptr;
+#endif // BEBIX
 
 	void ok_pressed() override;
 	void _cancel_pressed();
@@ -162,7 +170,9 @@ private:
 	void _unbind_count_changed(double p_count);
 	void _add_bind();
 	void _remove_bind(const String &p_bind);
+#ifndef BEBIX
 	void _advanced_pressed();
+#endif // BEBIX
 	void _update_ok_enabled();
 	void _update_warning_label();
 

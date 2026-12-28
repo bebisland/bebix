@@ -36,7 +36,9 @@
 #include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/editor_property_name_processor.h"
 #include "editor/themes/editor_scale.h"
+#ifndef BEBIX
 #include "scene/gui/check_button.h"
+#endif // BEBIX
 #include "scene/gui/line_edit.h"
 #include "scene/gui/tree.h"
 
@@ -248,8 +250,12 @@ void SectionedInspector::update_category_list() {
 	for (PropertyInfo &pi : pinfo) {
 		if (pi.usage & PROPERTY_USAGE_CATEGORY) {
 			continue;
+#ifndef BEBIX
 		} else if (!(pi.usage & PROPERTY_USAGE_EDITOR) ||
 				(filter_text.is_empty() && restrict_to_basic && !(pi.usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING))) {
+#else
+		} else if (!(pi.usage & PROPERTY_USAGE_EDITOR)) {
+#endif // BEBIX
 			continue;
 		}
 
@@ -312,6 +318,7 @@ void SectionedInspector::update_category_list() {
 void SectionedInspector::register_search_box(LineEdit *p_box) {
 	search_box = p_box;
 	inspector->register_text_enter(p_box);
+#ifndef BEBIX
 	search_box->connect(SceneStringName(text_changed), callable_mp(this, &SectionedInspector::_search_changed));
 }
 
@@ -340,6 +347,9 @@ void SectionedInspector::_advanced_toggled(bool p_toggled_on) {
 	restrict_to_basic = !p_toggled_on;
 	update_category_list();
 	inspector->set_restrict_to_basic_settings(restrict_to_basic);
+#else
+	search_box->connect(SceneStringName(text_changed), callable_mp(this, &SectionedInspector::update_category_list).unbind(1));
+#endif // BEBIX
 }
 
 void SectionedInspector::_notification(int p_notification) {

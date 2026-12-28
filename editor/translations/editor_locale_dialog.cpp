@@ -106,6 +106,7 @@ void EditorLocaleDialog::_item_selected() {
 	}
 }
 
+#ifndef BEBIX
 void EditorLocaleDialog::_toggle_advanced(bool p_checked) {
 	if (!p_checked) {
 		script_code->set_text("");
@@ -114,6 +115,7 @@ void EditorLocaleDialog::_toggle_advanced(bool p_checked) {
 	_update_tree();
 }
 
+#endif // BEBIX
 void EditorLocaleDialog::_post_popup() {
 	ConfirmationDialog::_post_popup();
 
@@ -273,10 +275,15 @@ void EditorLocaleDialog::_update_tree() {
 
 	filter_mode->select(filter);
 
+#ifndef BEBIX
 	// Hide text advanced edit and disable OK button if in filter edit mode.
 	advanced->set_visible(!is_edit_mode);
 	hb_locale->set_visible(!is_edit_mode && advanced->is_pressed());
 	vb_script_list->set_visible(advanced->is_pressed());
+#else
+	// Hide the locale code fields while editing filters.
+	hb_locale->set_visible(!is_edit_mode);
+#endif // BEBIX
 	get_ok_button()->set_disabled(is_edit_mode);
 
 	// Update language list.
@@ -361,13 +368,20 @@ void EditorLocaleDialog::_update_tree() {
 
 void EditorLocaleDialog::set_locale(const String &p_locale) {
 	const String &locale = TranslationServer::get_singleton()->standardize_locale(p_locale);
+#ifdef BEBIX
+	script_code->set_text("");
+	country_code->set_text("");
+	variant_code->set_text("");
+#endif // BEBIX
 	if (locale.is_empty()) {
 		locale_set = false;
 
 		lang_code->set_text("");
+#ifndef BEBIX
 		script_code->set_text("");
 		country_code->set_text("");
 		variant_code->set_text("");
+#endif // BEBIX
 	} else {
 		locale_set = true;
 
@@ -376,7 +390,9 @@ void EditorLocaleDialog::set_locale(const String &p_locale) {
 		if (locale_elements.size() >= 2) {
 			if (locale_elements[1].length() == 4 && is_ascii_upper_case(locale_elements[1][0]) && is_ascii_lower_case(locale_elements[1][1]) && is_ascii_lower_case(locale_elements[1][2]) && is_ascii_lower_case(locale_elements[1][3])) {
 				script_code->set_text(locale_elements[1]);
+#ifndef BEBIX
 				advanced->set_pressed(true);
+#endif // BEBIX
 			}
 			if (locale_elements[1].length() == 2 && is_ascii_upper_case(locale_elements[1][0]) && is_ascii_upper_case(locale_elements[1][1])) {
 				country_code->set_text(locale_elements[1]);
@@ -387,12 +403,16 @@ void EditorLocaleDialog::set_locale(const String &p_locale) {
 				country_code->set_text(locale_elements[2]);
 			} else {
 				variant_code->set_text(locale_elements[2].to_lower());
+#ifndef BEBIX
 				advanced->set_pressed(true);
+#endif // BEBIX
 			}
 		}
 		if (locale_elements.size() >= 4) {
 			variant_code->set_text(locale_elements[3].to_lower());
+#ifndef BEBIX
 			advanced->set_pressed(true);
+#endif // BEBIX
 		}
 	}
 }
@@ -425,6 +445,7 @@ EditorLocaleDialog::EditorLocaleDialog() {
 			edit_filters->connect(SceneStringName(toggled), callable_mp(this, &EditorLocaleDialog::_edit_filters));
 			hb_filter->add_child(edit_filters);
 		}
+#ifndef BEBIX
 		{
 			advanced = memnew(CheckButton);
 			advanced->set_text(TTRC("Advanced"));
@@ -433,6 +454,7 @@ EditorLocaleDialog::EditorLocaleDialog() {
 			advanced->connect(SceneStringName(toggled), callable_mp(this, &EditorLocaleDialog::_toggle_advanced));
 			hb_filter->add_child(advanced);
 		}
+#endif // BEBIX
 		vb->add_child(hb_filter);
 	}
 	{
@@ -459,7 +481,11 @@ EditorLocaleDialog::EditorLocaleDialog() {
 			hb_lists->add_child(vb_lang_list);
 		}
 		{
+#ifndef BEBIX
 			vb_script_list = memnew(VBoxContainer);
+#else
+			VBoxContainer *vb_script_list = memnew(VBoxContainer);
+#endif // BEBIX
 			vb_script_list->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 			{
 				script_label1 = memnew(Label);
