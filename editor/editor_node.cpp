@@ -8609,7 +8609,9 @@ HashMap<String, Variant> EditorNode::get_initial_settings() {
 	settings["gui/common/auto_focus_strategy"] = Control::AutoFocusStrategy::STRATEGY_BALLOON;
 	settings["input_devices/joypads/ignore_joypad_on_unfocused_application"] = true;
 	settings["physics/3d/physics_engine"] = PhysicsServer3DManager::JOLT_PHYSICS_NAME;
+#ifndef BEBIX
 	settings["rendering/rendering_device/driver.windows"] = "d3d12";
+#endif // BEBIX
 	settings["rendering/lights_and_shadows/multi_bounce_occlusion/enabled"] = true;
 	settings["rendering/driver/threads/thread_model"] = OS::RENDER_SEPARATE_THREAD;
 	return settings;

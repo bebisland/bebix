@@ -42,6 +42,9 @@ extern "C" {
 extern char *godot_js_emscripten_get_version();
 
 // Config
+#ifdef BEBIX
+extern void godot_js_config_enable_bebix();
+#endif
 extern int godot_js_config_pid_get();
 extern void godot_js_config_locale_get(char *p_ptr, int p_ptr_max);
 extern void godot_js_config_canvas_id_get(char *p_ptr, int p_ptr_max);

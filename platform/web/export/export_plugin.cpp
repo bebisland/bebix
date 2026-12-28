@@ -159,7 +159,9 @@ void EditorExportPlatformWeb::_fix_html(Vector<uint8_t> &p_html, const Ref<Edito
 	String head_include;
 	if (p_preset->get("html/export_icon")) {
 		head_include += "<link id=\"-gd-engine-icon\" rel=\"icon\" type=\"image/png\" href=\"" + p_name + ".icon.png\" />\n";
+#ifndef BEBIX
 		head_include += "<link rel=\"apple-touch-icon\" href=\"" + p_name + ".apple-touch-icon.png\"/>\n";
+#endif // BEBIX
 	}
 	if (p_preset->get("progressive_web_app/enabled")) {
 		head_include += "<link rel=\"manifest\" href=\"" + p_name + ".manifest.json\">\n";
@@ -251,7 +253,9 @@ Error EditorExportPlatformWeb::_build_pwa(const Ref<EditorExportPreset> &p_prese
 	};
 	if (p_preset->get("html/export_icon")) {
 		cache_files.push_back(name + ".icon.png");
+#ifndef BEBIX
 		cache_files.push_back(name + ".apple-touch-icon.png");
+#endif // BEBIX
 	}
 
 	cache_files.push_back(name + ".audio.worklet.js");
@@ -599,12 +603,14 @@ Error EditorExportPlatformWeb::export_project(const Ref<EditorExportPreset> &p_p
 			add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), vformat(TTR("Could not write file: \"%s\"."), favicon_png_path));
 			return ERR_FILE_CANT_WRITE;
 		}
+#ifndef BEBIX
 		favicon->resize(180, 180);
 		const String apple_icon_png_path = base_path + ".apple-touch-icon.png";
 		if (favicon->save_png(apple_icon_png_path) != OK) {
 			add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), vformat(TTR("Could not write file: \"%s\"."), apple_icon_png_path));
 			return ERR_FILE_CANT_WRITE;
 		}
+#endif // BEBIX
 	}
 
 	// Generate the PWA worker and manifest
@@ -865,7 +871,9 @@ Error EditorExportPlatformWeb::_export_project(const Ref<EditorExportPreset> &p_
 		DirAccess::remove_file_or_error(basepath + ".side.wasm");
 		DirAccess::remove_file_or_error(basepath + ".wasm");
 		DirAccess::remove_file_or_error(basepath + ".icon.png");
+#ifndef BEBIX
 		DirAccess::remove_file_or_error(basepath + ".apple-touch-icon.png");
+#endif // BEBIX
 	}
 	return err;
 }

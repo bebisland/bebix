@@ -174,7 +174,7 @@ mergeInto(LibraryManager.library, GodotIME);
  * Gamepad API helper.
  */
 const GodotInputGamepads = {
-	$GodotInputGamepads__deps: ['$GodotRuntime', '$GodotEventListeners'],
+	$GodotInputGamepads__deps: ['$GodotConfig', '$GodotRuntime', '$GodotEventListeners'],
 	$GodotInputGamepads: {
 		samples: [],
 
@@ -267,9 +267,9 @@ const GodotInputGamepads = {
 				os = 'Android';
 			} else if (ua.indexOf('Linux') >= 0) {
 				os = 'Linux';
-			} else if (ua.indexOf('iPhone') >= 0) {
+			} else if (!GodotConfig.bebix && ua.indexOf('iPhone') >= 0) {
 				os = 'iOS';
-			} else if (ua.indexOf('Macintosh') >= 0) {
+			} else if (!GodotConfig.bebix && ua.indexOf('Macintosh') >= 0) {
 				// Updated iPads will fall into this category.
 				os = 'MacOSX';
 			} else if (ua.indexOf('Windows') >= 0) {

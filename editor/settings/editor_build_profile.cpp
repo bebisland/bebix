@@ -56,7 +56,9 @@ const char *EditorBuildProfile::build_option_identifiers[BUILD_OPTION_MAX] = {
 	"disable_3d",
 	"disable_navigation_2d",
 	"disable_navigation_3d",
+#ifndef BEBIX
 	"accesskit",
+#endif // BEBIX
 	"sdl",
 	"disable_xr",
 	"module_openxr_enabled",
@@ -68,8 +70,10 @@ const char *EditorBuildProfile::build_option_identifiers[BUILD_OPTION_MAX] = {
 	"forward_plus_renderer",
 	"forward_mobile_renderer",
 	"vulkan",
+#ifndef BEBIX
 	"d3d12",
 	"metal",
+#endif // BEBIX
 	"opengl3",
 	"disable_physics_2d",
 	"module_godot_physics_2d_enabled",
@@ -90,7 +94,9 @@ const bool EditorBuildProfile::build_option_disabled_by_default[BUILD_OPTION_MAX
 	false, // 3D
 	false, // NAVIGATION_2D
 	false, // NAVIGATION_3D
+#ifndef BEBIX
 	false, // ACCESSKIT
+#endif // BEBIX
 	false, // SDL
 	false, // XR
 	false, // OPENXR
@@ -102,8 +108,10 @@ const bool EditorBuildProfile::build_option_disabled_by_default[BUILD_OPTION_MAX
 	false, // FORWARD_RENDERER
 	false, // MOBILE_RENDERER
 	false, // VULKAN
+#ifndef BEBIX
 	false, // D3D12
 	false, // METAL
+#endif // BEBIX
 	false, // OPENGL
 	false, // PHYSICS_2D
 	false, // PHYSICS_GODOT_2D
@@ -124,7 +132,9 @@ const bool EditorBuildProfile::build_option_disable_values[BUILD_OPTION_MAX] = {
 	true, // 3D
 	true, // NAVIGATION_2D
 	true, // NAVIGATION_3D
+#ifndef BEBIX
 	false, // ACCESSKIT
+#endif // BEBIX
 	false, // SDL
 	true, // XR
 	false, // OPENXR
@@ -136,8 +146,10 @@ const bool EditorBuildProfile::build_option_disable_values[BUILD_OPTION_MAX] = {
 	false, // FORWARD_RENDERER
 	false, // MOBILE_RENDERER
 	false, // VULKAN
+#ifndef BEBIX
 	false, // D3D12
 	false, // METAL
+#endif // BEBIX
 	false, // OPENGL
 	true, // PHYSICS_2D
 	false, // PHYSICS_GODOT_2D
@@ -158,7 +170,9 @@ const bool EditorBuildProfile::build_option_explicit_use[BUILD_OPTION_MAX] = {
 	false, // 3D
 	false, // NAVIGATION_2D
 	false, // NAVIGATION_3D
+#ifndef BEBIX
 	false, // ACCESSKIT
+#endif // BEBIX
 	false, // SDL
 	false, // XR
 	false, // OPENXR
@@ -170,8 +184,10 @@ const bool EditorBuildProfile::build_option_explicit_use[BUILD_OPTION_MAX] = {
 	false, // FORWARD_RENDERER
 	false, // MOBILE_RENDERER
 	false, // VULKAN
+#ifndef BEBIX
 	false, // D3D12
 	false, // METAL
+#endif // BEBIX
 	false, // OPENGL
 	false, // PHYSICS_2D
 	false, // PHYSICS_GODOT_2D
@@ -191,7 +207,9 @@ const EditorBuildProfile::BuildOptionCategory EditorBuildProfile::build_option_c
 	BUILD_OPTION_CATEGORY_GENERAL, // 3D
 	BUILD_OPTION_CATEGORY_GENERAL, // NAVIGATION_2D
 	BUILD_OPTION_CATEGORY_GENERAL, // NAVIGATION_3D
+#ifndef BEBIX
 	BUILD_OPTION_CATEGORY_GENERAL, // ACCESSKIT
+#endif // BEBIX
 	BUILD_OPTION_CATEGORY_GENERAL, // SDL
 	BUILD_OPTION_CATEGORY_GENERAL, // XR
 	BUILD_OPTION_CATEGORY_GENERAL, // OPENXR
@@ -203,8 +221,10 @@ const EditorBuildProfile::BuildOptionCategory EditorBuildProfile::build_option_c
 	BUILD_OPTION_CATEGORY_GRAPHICS, // FORWARD_RENDERER
 	BUILD_OPTION_CATEGORY_GRAPHICS, // MOBILE_RENDERER
 	BUILD_OPTION_CATEGORY_GRAPHICS, // VULKAN
+#ifndef BEBIX
 	BUILD_OPTION_CATEGORY_GRAPHICS, // D3D12
 	BUILD_OPTION_CATEGORY_GRAPHICS, // METAL
+#endif // BEBIX
 	BUILD_OPTION_CATEGORY_GRAPHICS, // OPENGL
 	BUILD_OPTION_CATEGORY_PHYSICS, // PHYSICS_2D
 	BUILD_OPTION_CATEGORY_PHYSICS, // PHYSICS_GODOT_2D
@@ -238,6 +258,7 @@ const HashMap<EditorBuildProfile::BuildOption, LocalVector<EditorBuildProfile::B
 			BUILD_OPTION_FORWARD_RENDERER,
 			BUILD_OPTION_MOBILE_RENDERER,
 	} },
+#ifndef BEBIX
 	{ BUILD_OPTION_D3D12, {
 			BUILD_OPTION_FORWARD_RENDERER,
 			BUILD_OPTION_MOBILE_RENDERER,
@@ -246,6 +267,7 @@ const HashMap<EditorBuildProfile::BuildOption, LocalVector<EditorBuildProfile::B
 			BUILD_OPTION_FORWARD_RENDERER,
 			BUILD_OPTION_MOBILE_RENDERER,
 	} },
+#endif // BEBIX
 	{ BUILD_OPTION_PHYSICS_GODOT_2D, {
 			BUILD_OPTION_PHYSICS_2D,
 	} },
@@ -423,7 +445,9 @@ String EditorBuildProfile::get_build_option_name(BuildOption p_build_option) {
 		TTRC("3D Engine"),
 		TTRC("Navigation (2D)"),
 		TTRC("Navigation (3D)"),
+#ifndef BEBIX
 		TTRC("Accessibility Support (AccessKit)"),
+#endif // BEBIX
 		TTRC("Improved Gamepad Support (SDL)"),
 		TTRC("XR"),
 		TTRC("OpenXR"),
@@ -435,8 +459,10 @@ String EditorBuildProfile::get_build_option_name(BuildOption p_build_option) {
 		TTRC("Forward+ Renderer"),
 		TTRC("Mobile Renderer"),
 		TTRC("Vulkan"),
+#ifndef BEBIX
 		TTRC("D3D12"),
 		TTRC("Metal"),
+#endif // BEBIX
 		TTRC("OpenGL"),
 		TTRC("Physics Server (2D)"),
 		TTRC("Godot Physics (2D)"),
@@ -461,8 +487,12 @@ String EditorBuildProfile::get_build_option_description(BuildOption p_build_opti
 		TTRC("3D Nodes as well as RenderingServer access to 3D features.\nNote that the Geometry3D singleton remains available even with this item disabled."),
 		TTRC("NavigationServer and capabilities for 2D."),
 		TTRC("NavigationServer and capabilities for 3D."),
+#ifndef BEBIX
 		TTRC("Support for screen readers using the AccessKit library."),
 		TTRC("Improved gamepad support on Windows, macOS, and Linux using the SDL library.\nIf disabled, built-in custom code is used for gamepad support instead, which may be less reliable for certain controller models."),
+#else
+		TTRC("Improved gamepad support on Windows and Linux using the SDL library.\nIf disabled, built-in custom code is used for gamepad support instead, which may be less reliable for certain controller models."),
+#endif // BEBIX
 		TTRC("XR (AR and VR)."),
 		TTRC("OpenXR standard implementation (requires XR to be enabled)."),
 		TTRC("Wayland display server support (Linux only)."),
@@ -473,8 +503,10 @@ String EditorBuildProfile::get_build_option_description(BuildOption p_build_opti
 		TTRC("Forward+ renderer for advanced 3D graphics."),
 		TTRC("Mobile renderer for less advanced 3D graphics."),
 		TTRC("Vulkan backend of RenderingDevice."),
+#ifndef BEBIX
 		TTRC("Direct3D 12 backend of RenderingDevice."),
 		TTRC("Metal backend of RenderingDevice (Apple arm64 only)."),
+#endif // BEBIX
 		TTRC("OpenGL backend (if disabled, the RenderingDevice backend is required)."),
 		TTRC("PhysicsServer and capabilities for 2D."),
 		TTRC("Godot Physics backend (2D)."),
@@ -646,8 +678,10 @@ void EditorBuildProfile::_bind_methods() {
 	BIND_ENUM_CONSTANT(BUILD_OPTION_FORWARD_RENDERER);
 	BIND_ENUM_CONSTANT(BUILD_OPTION_MOBILE_RENDERER);
 	BIND_ENUM_CONSTANT(BUILD_OPTION_VULKAN);
+#ifndef BEBIX
 	BIND_ENUM_CONSTANT(BUILD_OPTION_D3D12);
 	BIND_ENUM_CONSTANT(BUILD_OPTION_METAL);
+#endif // BEBIX
 	BIND_ENUM_CONSTANT(BUILD_OPTION_OPENGL);
 	BIND_ENUM_CONSTANT(BUILD_OPTION_PHYSICS_2D);
 	BIND_ENUM_CONSTANT(BUILD_OPTION_PHYSICS_GODOT_2D);
@@ -694,6 +728,7 @@ EditorBuildProfile::EditorBuildProfile() {
 	};
 	build_option_settings.insert(BUILD_OPTION_RENDERING_DEVICE, settings_rd);
 
+#ifndef BEBIX
 	HashMap<String, LocalVector<Variant>> settings_vulkan = {
 		{ "rendering/rendering_device/driver", { "vulkan" } },
 		{ "rendering/rendering_device/driver.windows", { "vulkan" } },
@@ -722,6 +757,10 @@ EditorBuildProfile::EditorBuildProfile() {
 		{ "rendering/rendering_device/driver.macos", { "metal" } },
 	};
 	build_option_settings.insert(BUILD_OPTION_METAL, settings_metal);
+#else
+	build_option_settings.insert(BUILD_OPTION_VULKAN, settings_rd);
+
+#endif // BEBIX
 
 	HashMap<String, LocalVector<Variant>> settings_opengl = {
 		{ "rendering/renderer/rendering_method", { "gl_compatibility" } },

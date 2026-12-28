@@ -443,6 +443,7 @@ void ExportTemplateManager::_initialize_template_data() {
 		template_data[TemplateID::LINUX_ARM64] = info;
 	}
 
+#ifndef BEBIX
 	{
 		TemplateInfo info;
 		info.name = "macOS";
@@ -450,6 +451,7 @@ void ExportTemplateManager::_initialize_template_data() {
 		info.file_list = { "macos.zip" };
 		template_data[TemplateID::MACOS] = info;
 	}
+#endif // BEBIX
 
 	{
 		TemplateInfo info;
@@ -488,6 +490,7 @@ void ExportTemplateManager::_initialize_template_data() {
 		template_data[TemplateID::ANDROID] = info;
 	}
 
+#ifndef BEBIX
 	{
 		TemplateInfo info;
 		info.name = "iOS";
@@ -503,6 +506,9 @@ void ExportTemplateManager::_initialize_template_data() {
 		info.file_list = { "visionos.zip" };
 		template_data[TemplateID::VISIONOS] = info;
 	}
+#else
+
+#endif // BEBIX
 
 	{
 		TemplateInfo info;
@@ -529,6 +535,7 @@ void ExportTemplateManager::_initialize_template_data() {
 		info.group = TTR("Desktop", "Platform Group");
 		platform_map[PlatformID::LINUX] = info;
 	}
+#ifndef BEBIX
 	{
 		PlatformInfo info;
 		info.name = "macOS";
@@ -537,6 +544,7 @@ void ExportTemplateManager::_initialize_template_data() {
 		info.group = TTR("Desktop", "Platform Group");
 		platform_map[PlatformID::MACOS] = info;
 	}
+#endif // BEBIX
 	{
 		PlatformInfo info;
 		info.name = "Android";
@@ -545,6 +553,7 @@ void ExportTemplateManager::_initialize_template_data() {
 		info.group = TTR("Mobile", "Platform Group");
 		platform_map[PlatformID::ANDROID] = info;
 	}
+#ifndef BEBIX
 	{
 		PlatformInfo info;
 		info.name = "iOS";
@@ -563,6 +572,7 @@ void ExportTemplateManager::_initialize_template_data() {
 		info.group = TTR("Mobile", "Platform Group");
 		platform_map[PlatformID::VISIONOS] = info;
 	}
+#endif // BEBIX
 	{
 		PlatformInfo info;
 		info.name = "Web";
@@ -1349,11 +1359,16 @@ void ExportTemplateManager::_notification(int p_what) {
 			}
 			platform_map[PlatformID::WINDOWS].group = TTR("Desktop", "Platform Group");
 			platform_map[PlatformID::LINUX].group = TTR("Desktop", "Platform Group");
+#ifndef BEBIX
 			platform_map[PlatformID::MACOS].group = TTR("Desktop", "Platform Group");
 			platform_map[PlatformID::WEB].group = TTR("Web", "Platform Group");
 			platform_map[PlatformID::ANDROID].group = TTR("Mobile", "Platform Group");
 			platform_map[PlatformID::IOS].group = TTR("Mobile", "Platform Group");
 			platform_map[PlatformID::VISIONOS].group = TTR("Mobile", "Platform Group");
+#else
+			platform_map[PlatformID::WEB].group = TTR("Web", "Platform Group");
+			platform_map[PlatformID::ANDROID].group = TTR("Mobile", "Platform Group");
+#endif // BEBIX
 			platform_map[PlatformID::COMMON].name = TTR("Common");
 			template_data[TemplateID::WEB_EXTENSIONS].name = TTR("Web with Extensions");
 			template_data[TemplateID::WEB_NOTHREADS].name = TTR("Web Single-Threaded");

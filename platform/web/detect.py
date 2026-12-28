@@ -2,6 +2,7 @@ import os
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
+import json
 
 from emscripten_helpers import (
     add_js_externs,
@@ -95,10 +96,7 @@ def get_flags():
 
 
 def library_emitter(target, source, env):
-    # Make every source file dependent on the compiler version.
-    # This makes sure that when emscripten is updated, that the cached files
-    # aren't used and are recompiled instead.
-    env.Depends(source, env.Value(get_compiler_version(env)))
+    env.Depends(source, env["EMSCRIPTEN_VERSION_STAMP"])
     return target, source
 
 
@@ -121,6 +119,16 @@ def configure(env: "SConsEnvironment"):
         print_error("Godot with dlink+threads requires Emscripten 6.0.12+. Detected: {}.{}.{}".format(*cc_semver))
         sys.exit(255)
 
+    # Track compiler version using a Ninja-compatible file dependency.
+    stamp = Path("bin/obj/emscripten_version.stamp")
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+
+    version = json.dumps(cc_version, sort_keys=True) + "\n"
+
+    if not stamp.exists() or stamp.read_text(encoding="utf-8") != version:
+        stamp.write_text(version, encoding="utf-8")
+
+    env["EMSCRIPTEN_VERSION_STAMP"] = env.File(str(stamp))
     env.Append(LIBEMITTER=[library_emitter])
 
     env["EXPORTED_FUNCTIONS"] = ["_main"]

@@ -593,7 +593,11 @@ void Main::print_help(const char *p_binary) {
 #endif // XR_DISABLED
 	print_help_option("--wid <window_id>", "Request parented to window.\n");
 	print_help_option("--accessibility <mode>", "Select accessibility mode ['auto' (when screen reader is running, default), 'always', 'disabled'].\n");
+#ifndef BEBIX
 	print_help_option("--accessibility-driver <driver>", "Select accessibility driver ['accesskit', 'dummy'].\n");
+#else
+	print_help_option("--accessibility-driver <driver>", "Select accessibility driver ['dummy'].\n");
+#endif // BEBIX
 
 	print_help_title("Debug options");
 #ifdef DEBUG_ENABLED
@@ -1475,7 +1479,11 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 #ifdef MACOS_ENABLED
 			display_driver = EMBEDDED_DISPLAY_DRIVER;
 #else
+#ifndef BEBIX
 			OS::get_singleton()->print("--embedded is only supported on macOS, aborting.\n");
+#else
+			OS::get_singleton()->print("--embedded mode is unavailable on this platform.\n");
+#endif // BEBIX
 			goto error;
 #endif
 		} else if (arg == "--log-file") { // write to log file
@@ -2383,11 +2391,16 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 
 	// Rendering drivers configuration.
 
+#ifndef BEBIX
 	// Always include all supported drivers as hint, as this is used by the editor host platform
 	// for project settings. For example, a Linux user should be able to configure that they want
 	// to export for D3D12 on Windows and Metal on macOS even if their host platform can't use those.
+#else
+	// Always include supported drivers as hints in project settings, independent of the host.
+#endif // BEBIX
 
 	{
+#ifndef BEBIX
 		// RenderingDevice driver overrides per platform.
 		GLOBAL_DEF_RST("rendering/rendering_device/driver", "vulkan");
 		GLOBAL_DEF_RST(PropertyInfo(Variant::STRING, "rendering/rendering_device/driver.windows", PROPERTY_HINT_ENUM, "vulkan,d3d12"), "vulkan");
@@ -2399,24 +2412,37 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 
 		GLOBAL_DEF_RST("rendering/rendering_device/fallback_to_vulkan", true);
 		GLOBAL_DEF_RST("rendering/rendering_device/fallback_to_d3d12", true);
+#else
+		GLOBAL_DEF_INTERNAL("rendering/rendering_device/fallback_to_vulkan", true);
+		GLOBAL_DEF_INTERNAL("rendering/rendering_device/fallback_to_d3d12", false);
+#endif // BEBIX
 		GLOBAL_DEF_RST("rendering/rendering_device/fallback_to_opengl3", true);
 	}
 
 	{
 		// GL Compatibility driver overrides per platform.
 		GLOBAL_DEF_RST("rendering/gl_compatibility/driver", "opengl3");
+#ifndef BEBIX
 		GLOBAL_DEF_RST(PropertyInfo(Variant::STRING, "rendering/gl_compatibility/driver.windows", PROPERTY_HINT_ENUM, "opengl3,opengl3_angle"), "opengl3");
+#else
+		GLOBAL_DEF_RST(PropertyInfo(Variant::STRING, "rendering/gl_compatibility/driver.windows", PROPERTY_HINT_ENUM, "opengl3"), "opengl3");
+#endif // BEBIX
 		GLOBAL_DEF_RST(PropertyInfo(Variant::STRING, "rendering/gl_compatibility/driver.linuxbsd", PROPERTY_HINT_ENUM, "opengl3,opengl3_es"), "opengl3");
 		GLOBAL_DEF_RST(PropertyInfo(Variant::STRING, "rendering/gl_compatibility/driver.web", PROPERTY_HINT_ENUM, "opengl3"), "opengl3");
 		GLOBAL_DEF_RST(PropertyInfo(Variant::STRING, "rendering/gl_compatibility/driver.android", PROPERTY_HINT_ENUM, "opengl3"), "opengl3");
+#ifndef BEBIX
 		GLOBAL_DEF_RST(PropertyInfo(Variant::STRING, "rendering/gl_compatibility/driver.ios", PROPERTY_HINT_ENUM, "opengl3"), "opengl3");
 		GLOBAL_DEF_RST(PropertyInfo(Variant::STRING, "rendering/gl_compatibility/driver.macos", PROPERTY_HINT_ENUM, "opengl3,opengl3_angle"), "opengl3");
+#endif // BEBIX
 
 		GLOBAL_DEF_RST("rendering/gl_compatibility/nvidia_disable_threaded_optimization", true);
+#ifndef BEBIX
 		GLOBAL_DEF_RST("rendering/gl_compatibility/fallback_to_angle", true);
 		GLOBAL_DEF_RST("rendering/gl_compatibility/fallback_to_native", true);
+#endif // BEBIX
 		GLOBAL_DEF_RST("rendering/gl_compatibility/fallback_to_gles", true);
 
+#ifndef BEBIX
 		Array force_angle_list;
 
 #define FORCE_ANGLE(m_vendor, m_name) \
@@ -2488,6 +2514,7 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 #undef FORCE_ANGLE
 
 		GLOBAL_DEF_RST_NOVAL(PropertyInfo(Variant::ARRAY, "rendering/gl_compatibility/force_angle_on_devices", PROPERTY_HINT_ARRAY_TYPE, vformat("%s/%s:%s", Variant::DICTIONARY, PROPERTY_HINT_NONE, String())), force_angle_list);
+#endif // BEBIX
 	}
 
 	// Start with RenderingDevice-based backends.
@@ -2600,7 +2627,11 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 		if (rendering_method.is_empty()) {
 			if (rendering_driver == "dummy") {
 				rendering_method = "dummy";
+#ifndef BEBIX
 			} else if (rendering_driver == "opengl3" || rendering_driver == "opengl3_angle" || rendering_driver == "opengl3_es") {
+#else
+			} else if (rendering_driver == "opengl3" || rendering_driver == "opengl3_es") {
+#endif // BEBIX
 				rendering_method = "gl_compatibility";
 			} else {
 				rendering_method = "forward_plus";
@@ -2627,7 +2658,9 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 #ifdef GLES3_ENABLED
 		if (rendering_method == "gl_compatibility") {
 			available_drivers.push_back("opengl3");
+#ifndef BEBIX
 			available_drivers.push_back("opengl3_angle");
+#endif // BEBIX
 			available_drivers.push_back("opengl3_es");
 		}
 #endif
@@ -2677,8 +2710,12 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 			rendering_driver = GLOBAL_GET("rendering/gl_compatibility/driver");
 			rendering_driver_source = OS::RenderingSource::RENDERING_SOURCE_PROJECT_SETTING;
 		} else {
+#ifndef BEBIX
 			rendering_driver = GLOBAL_GET("rendering/rendering_device/driver");
 			rendering_driver_source = OS::RenderingSource::RENDERING_SOURCE_PROJECT_SETTING;
+#else
+			rendering_driver = "vulkan";
+#endif // BEBIX
 		}
 	}
 
@@ -2811,9 +2848,11 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 	GLOBAL_DEF_NOVAL(PropertyInfo(Variant::STRING, "display/display_server/driver.windows", PROPERTY_HINT_ENUM, "default,windows,headless"), "default");
 	GLOBAL_DEF_NOVAL(PropertyInfo(Variant::STRING, "display/display_server/driver.linuxbsd", PROPERTY_HINT_ENUM, "default,x11,wayland,headless"), "default");
 	GLOBAL_DEF_NOVAL(PropertyInfo(Variant::STRING, "display/display_server/driver.android", PROPERTY_HINT_ENUM, "default,android,headless"), "default");
+#ifndef BEBIX
 	GLOBAL_DEF_NOVAL(PropertyInfo(Variant::STRING, "display/display_server/driver.ios", PROPERTY_HINT_ENUM, "default,iOS,headless"), "default");
 	GLOBAL_DEF_NOVAL(PropertyInfo(Variant::STRING, "display/display_server/driver.visionos", PROPERTY_HINT_ENUM, "default,visionOS,headless"), "default");
 	GLOBAL_DEF_NOVAL(PropertyInfo(Variant::STRING, "display/display_server/driver.macos", PROPERTY_HINT_ENUM, "default,macos,headless"), "default");
+#endif // BEBIX
 
 	GLOBAL_DEF_RST_NOVAL("audio/driver/driver", AudioDriverManager::get_driver(0)->get_name());
 	if (audio_driver.is_empty()) { // Specified in project.godot.
@@ -2883,10 +2922,12 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 		Engine::get_singleton()->set_audio_output_latency(audio_output_latency);
 	}
 
+#ifndef BEBIX
 	GLOBAL_DEF("display/window/ios/allow_high_refresh_rate", true);
 	GLOBAL_DEF("display/window/ios/hide_home_indicator", true);
 	GLOBAL_DEF("display/window/ios/hide_status_bar", true);
 	GLOBAL_DEF("display/window/ios/suppress_ui_gesture", true);
+#endif // BEBIX
 
 #ifndef _3D_DISABLED
 	// XR project settings.
@@ -2958,6 +2999,7 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 	GLOBAL_DEF_BASIC("xr/openxr/binding_modifiers/analog_threshold", false);
 	GLOBAL_DEF_RST_BASIC("xr/openxr/binding_modifiers/dpad_binding", false);
 
+#ifndef BEBIX
 	// visionOS settings
 	GLOBAL_DEF_BASIC("xr/visionos/enable_hand_tracking", false);
 	GLOBAL_DEF_BASIC("xr/visionos/enable_controller_tracking", false);
@@ -2969,6 +3011,7 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 	// Initial values of the corresponding VisionOSXRInterface properties, applied when the immersive scene is created.
 	GLOBAL_DEF_BASIC(PropertyInfo(Variant::INT, "xr/visionos/upper_limb_visibility", PROPERTY_HINT_ENUM, "Automatic,Visible,Hidden"), 0);
 	GLOBAL_DEF_BASIC(PropertyInfo(Variant::INT, "xr/visionos/persistent_system_overlays", PROPERTY_HINT_ENUM, "Automatic,Visible,Hidden"), 0);
+#endif // BEBIX
 
 #ifdef TOOLS_ENABLED
 	// Disabled for now, using XR inside of the editor we'll be working on during the coming months.
@@ -2989,7 +3032,11 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 		if (!editor && !project_manager) {
 			accessibility_driver_name = GLOBAL_GET("accessibility/general/accessibility_driver");
 		} else {
+#ifndef BEBIX
 			accessibility_driver_name = "accesskit";
+#else
+			accessibility_driver_name = "dummy";
+#endif // BEBIX
 		}
 	}
 	if (display_driver == NULL_DISPLAY_DRIVER || display_driver == EMBEDDED_DISPLAY_DRIVER || accessibility_mode == AccessibilityServerEnums::AccessibilityMode::ACCESSIBILITY_DISABLED) {
@@ -3705,7 +3752,6 @@ Error Main::setup2(bool p_show_boot_logo) {
 		DisplayServer::set_early_window_clear_color_override(false);
 
 		GLOBAL_DEF_BASIC(PropertyInfo(Variant::STRING, "application/config/icon", PROPERTY_HINT_FILE, "*.png,*.bmp,*.hdr,*.jpg,*.jpeg,*.svg,*.tga,*.exr,*.webp"), String());
-		GLOBAL_DEF(PropertyInfo(Variant::STRING, "application/config/macos_native_icon", PROPERTY_HINT_FILE, "*.icns"), String());
 		GLOBAL_DEF(PropertyInfo(Variant::STRING, "application/config/windows_native_icon", PROPERTY_HINT_FILE, "*.ico"), String());
 
 		MAIN_PRINT("Main: Touch Input");

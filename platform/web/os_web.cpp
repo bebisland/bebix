@@ -327,6 +327,9 @@ void OS_Web::initialize_joypads() {
 }
 
 OS_Web::OS_Web() {
+#ifdef BEBIX
+	godot_js_config_enable_bebix();
+#endif
 	web_pid = godot_js_config_pid_get();
 
 	char locale_ptr[16];

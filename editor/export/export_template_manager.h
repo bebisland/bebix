@@ -124,8 +124,10 @@ class ExportTemplateManager : public AcceptDialog {
 		LINUX_ARM32,
 		LINUX_ARM64,
 
+#ifndef BEBIX
 		MACOS,
 
+#endif // BEBIX
 		WEB,
 		WEB_EXTENSIONS,
 		WEB_NOTHREADS,
@@ -133,20 +135,27 @@ class ExportTemplateManager : public AcceptDialog {
 
 		ANDROID,
 
+#ifndef BEBIX
 		IOS,
 		VISIONOS,
 
+#endif // BEBIX
 		ICU_DATA,
 	};
 
 	enum class PlatformID {
 		WINDOWS,
 		LINUX,
+#ifndef BEBIX
 		MACOS,
 		WEB,
 		ANDROID,
 		IOS,
 		VISIONOS,
+#else
+		WEB,
+		ANDROID,
+#endif // BEBIX
 		COMMON,
 	};
 

@@ -158,6 +158,7 @@ if profile:
 opts = Variables(customs, ARGUMENTS)
 
 # Target build options
+opts.Add(BoolVariable("bebix", "Enable Bebix platform and editor overrides", True))
 opts.Add((["platform", "p"], f"Target platform ({'|'.join(platform_list)})", ""))
 opts.Add(
     EnumVariable(
@@ -384,6 +385,16 @@ opts.Add("cpp_compiler_launcher", "C++ compiler launcher (e.g. `ccache`)")
 # in following code (especially platform and custom_modules).
 opts.Update(env)
 
+if env["bebix"]:
+    env.Append(CPPDEFINES=["BEBIX"])
+    excluded_platforms = {"macos", "ios", "visionos"}
+    platform_list = [p for p in platform_list if p not in excluded_platforms]
+    platform_exporters = [p for p in platform_exporters if p not in excluded_platforms]
+    platform_apis = [p for p in platform_apis if p not in excluded_platforms]
+    platform_doc_class_path = {
+        name: path for name, path in platform_doc_class_path.items() if path.split("/")[1] not in excluded_platforms
+    }
+
 # Setup caching logic early to catch everything.
 methods.prepare_cache(env)
 
@@ -512,6 +523,11 @@ env.modules_detected = modules_detected
 
 # Update the environment again after all the module options are added.
 opts.Update(env, {**ARGUMENTS, **env.Dictionary()})
+# Keep the Bebix feature set consistent across editor and export profiles.
+if env["bebix"]:
+    for option in ("accesskit", "angle", "d3d12", "metal", "deprecated", "module_webxr_enabled"):
+        env[option] = False
+
 Help(opts.GenerateHelpText(env))
 
 

@@ -56,6 +56,7 @@ const GodotConfig = {
 	$GodotConfig__postset: 'Module["initConfig"] = GodotConfig.init_config;',
 	$GodotConfig__deps: ['$GodotRuntime'],
 	$GodotConfig: {
+		bebix: false,
 		canvas: null,
 		locale: 'en',
 		canvas_resize_policy: 2, // Adaptive
@@ -88,6 +89,7 @@ const GodotConfig = {
 		},
 
 		clear: function () {
+			GodotConfig.bebix = false;
 			GodotConfig.canvas = null;
 			GodotConfig.locale = 'en';
 			GodotConfig.canvas_resize_policy = 2;
@@ -96,6 +98,12 @@ const GodotConfig = {
 			GodotConfig.on_execute = null;
 			GodotConfig.on_exit = null;
 		},
+	},
+
+	godot_js_config_enable_bebix__proxy: 'sync',
+	godot_js_config_enable_bebix__sig: 'v',
+	godot_js_config_enable_bebix: function () {
+		GodotConfig.bebix = true;
 	},
 
 	godot_js_config_pid_get__proxy: 'sync',
@@ -316,7 +324,7 @@ const GodotOS = {
 	godot_js_os_has_feature: function (p_ftr) {
 		const ftr = GodotRuntime.parseString(p_ftr);
 		const ua = navigator.userAgent;
-		if (ftr === 'web_macos') {
+		if (!GodotConfig.bebix && ftr === 'web_macos') {
 			return (ua.indexOf('Mac') !== -1) ? 1 : 0;
 		}
 		if (ftr === 'web_windows') {
@@ -325,7 +333,7 @@ const GodotOS = {
 		if (ftr === 'web_android') {
 			return (ua.indexOf('Android') !== -1) ? 1 : 0;
 		}
-		if (ftr === 'web_ios') {
+		if (!GodotConfig.bebix && ftr === 'web_ios') {
 			return ((ua.indexOf('iPhone') !== -1) || (ua.indexOf('iPad') !== -1) || (ua.indexOf('iPod') !== -1)) ? 1 : 0;
 		}
 		if (ftr === 'web_linuxbsd') {

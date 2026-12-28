@@ -689,7 +689,8 @@ def configure_mingw(env: "SConsEnvironment"):
         env["use_llvm"] = True
 
     if env["use_llvm"] and not try_cmd("clang --version", env["mingw_prefix"], env["arch"]):
-        env["use_llvm"] = False
+        print_error("Bebix requires LLVM-MinGW for LLVM-based Windows builds.")
+        sys.exit(255)
 
     if not env["use_llvm"] and try_cmd("gcc --version", env["mingw_prefix"], env["arch"], True):
         print("Detected GCC to be a wrapper for Clang.")
@@ -811,7 +812,7 @@ def configure_mingw(env: "SConsEnvironment"):
         env.Append(LINKFLAGS=san_flags)
 
     if get_is_ar_thin_supported(env):
-        env.Append(ARFLAGS=["--thin"])
+        env.Replace(ARFLAGS="rcsT")
 
     env.Append(CPPDEFINES=["WINDOWS_ENABLED", "WASAPI_ENABLED", "WINMIDI_ENABLED"])
     env.Append(
