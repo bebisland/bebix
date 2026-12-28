@@ -49,7 +49,7 @@ now do the thing:
 ### run bebix
 
 ```sh
-./bin/godot.linuxbsd.editor.x86_64.llvm --project-manager --display-driver wayland
+./bin/godot.linuxbsd.editor.x86_64.llvm
 ```
 
 ## license & stuff
