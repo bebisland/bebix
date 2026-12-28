@@ -58,25 +58,22 @@ show_build_panel() {
         printf '\r\033[2K%.*s\n' "$columns" "$line"
         panel_rows=$((panel_rows + 1))
     done <<< "$details"
-    printf '\r\033[2K%.*s' "$columns" 'Preparing build...'
+    printf '\r\033[2K%.*s' "$columns" 'Starting build...'
 }
 
 # Keep progress below the header and save diagnostics until the build stops.
 render_progress() {
     local line done total percent filled width=28 bar empty task_count=0
-    local suppress_warning_block=0
+    local columns marker before after status kotlin_errors=0
+    columns="$(tput cols 2>/dev/null || printf '100')"
+    columns=$((columns > 1 ? columns - 1 : 99))
     local progress_re='^\[([0-9]+)/([0-9]+)\] (.+)$'
     local scons_progress_re='^\[ *([0-9]+)%\] ?'
-    local gradle_progress_re='^\[([= ]+)\] *([0-9]+)%'
     while IFS= read -r line || [[ -n "$line" ]]; do
         line="${line%$'\r'}"
         line="${line##*$'\r'}"
         line="${line//$'\033[K'/}"
         line="${line//$'\033[2K'/}"
-        if (( suppress_warning_block )); then
-            [[ -z "$line" ]] && suppress_warning_block=0
-            continue
-        fi
         [[ -z "$line" ]] && continue
 
         if [[ "$line" =~ $progress_re ]]; then
@@ -101,25 +98,29 @@ render_progress() {
             printf '\r\033[2KBuilding [%s%s] %3d%%' "${bar// /#}" "${empty// /-}" "$percent"
             continue
         fi
-        if [[ "$line" =~ $gradle_progress_re ]]; then
-            percent=${BASH_REMATCH[2]}
-            filled=$((percent * width / 100))
-            (( filled > width )) && filled=$width
-            printf -v bar '%*s' "$filled" ''
-            printf -v empty '%*s' "$((width - filled))" ''
-            printf '\r\033[2KBuilding [%s%s] %3d%%' "${bar// /#}" "${empty// /-}" "$percent"
-            continue
-        fi
         case "$line" in
             'ninja: no work to do.'|scons:*' is up to date.') printf '\r\033[2KUp to date' ;;
+            'scons: Reading SConscript files ...') printf '\r\033[2KConfiguring SCons' ;;
+            '> Configure project '*) printf '\r\033[2K%.*s' "$columns" "Gradle [>---------------------------] ${line#> }" ;;
             '> Task '*)
                 task_count=$((task_count + 1))
-                printf '\r\033[2KGradle tasks completed: %d' "$task_count"
+                marker=$((task_count % width))
+                printf -v before '%*s' "$marker" ''
+                printf -v after '%*s' "$((width - marker - 1))" ''
+                printf -v status 'Gradle [%s>%s] %d tasks | %s' "${before// /-}" "${after// /-}" "$task_count" "${line#> Task }"
+                printf '\r\033[2K%.*s' "$columns" "$status"
                 ;;
-            'scons: Reading SConscript files ...'|'SCU: Generating build files...'*|'Using linker program: '*|'Using LTO: '*|'Building for platform '*|'Initializing ninja tool...'*|'SCons running in ninja mode.'*|'scons: done reading SConscript files.'|'scons: done building targets.'|'scons: Building targets ...'|'Generating: build.'*.ninja|'ninja will be run with command line targets:'*|'Executing: '*'/ninja '*|'Auto-detected '*|'INFO: Time elapsed: '*)
+            'SCU: Generating build files...'*|'Using linker program: '*|'Using LTO: '*|'Building for platform '*|'Initializing ninja tool...'*|'SCons running in ninja mode.'*|'scons: done reading SConscript files.'|'scons: done building targets.'|'scons: Building targets ...'|'Generating: build.'*.ninja|'ninja will be run with command line targets:'*|'Executing: '*'/ninja '*|'Auto-detected '*|'INFO: Time elapsed: '*)
                 ;;
-            'WARNING: '*)
-                suppress_warning_block=1
+            'WARNING: Swappy Frame Pacing not detected!'*|'Without Swappy, Godot apps on Android '*)
+                ;;
+            'e: file://'*)
+                kotlin_errors=$((kotlin_errors + 1))
+                if (( kotlin_errors <= 10 )); then
+                    printf '%s\n' "$line" >> "$build_diagnostics"
+                elif (( kotlin_errors == 11 )); then
+                    printf '%s\n' 'More Kotlin errors are available in the build log.' >> "$build_diagnostics"
+                fi
                 ;;
             'w: file://'*|'Note: Some input files use or override a deprecated API.'|'Note: Recompile with -Xlint:deprecation for details.'|'[Incubating] Problems report is available at:'*)
                 ;;
@@ -153,12 +154,17 @@ run_build() {
     local status
     for status in "${statuses[@]}"; do
         if (( status != 0 )); then
+            if (( compact_output )); then
+                printf '\r\033[2KBuild failed'
+            fi
             finish_progress
             printf 'Build failed (exit %s). Full log: %s\n' "$status" "$log" >&2
             return "$status"
         fi
     done
-    if (( ! compact_output )); then
+    if (( compact_output )); then
+        printf '\r\033[2KBuilding [############################] 100%% Complete'
+    else
         echo "Build log: $log"
     fi
 }
@@ -298,20 +304,46 @@ build() {
 
 android_sdk() {
     local default_sdk="$HOME/Android/Sdk"
-    local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$default_sdk}}"
-    local ndk_version
+    local sdk ndk_version compile_sdk
+    local -a sdk_paths=("${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$default_sdk")
+    compile_sdk="$(sed -nE 's/^[[:space:]]*compileSdk[[:space:]]*:[[:space:]]*([0-9]+),.*/\1/p' platform/android/java/app/config.gradle)" || return $?
     ndk_version="$(python3 -c 'import runpy; print(runpy.run_path("platform/android/detect.py")["get_ndk_version"]())')" || return $?
-    if [[ ! -d "$sdk/ndk/$ndk_version" && ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]]; then
-        echo "Error: Android SDK at $sdk needs NDK $ndk_version or cmdline-tools/latest/bin/sdkmanager." >&2
-        return 1
-    fi
-    (cd "$sdk" && pwd)
+
+    # Tools on PATH can point to SDK installations outside the default location.
+    while IFS= read -r sdk; do
+        sdk_paths+=("$sdk")
+    done < <(python3 - <<'PYTHON'
+from pathlib import Path
+from shutil import which
+
+for tool in ("adb", "sdkmanager"):
+    executable = which(tool)
+    if not executable:
+        continue
+    for directory in Path(executable).resolve().parents:
+        if directory.name in ("platform-tools", "cmdline-tools", "tools"):
+            print(directory.parent)
+            break
+PYTHON
+    )
+
+    for sdk in "${sdk_paths[@]}"; do
+        [[ -n "$sdk" && -r "$sdk/platforms/android-$compile_sdk/android.jar" ]] || continue
+        if [[ -d "$sdk/ndk/$ndk_version" || -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]]; then
+            (cd "$sdk" && pwd -P)
+            return $?
+        fi
+    done
+    printf 'Error: Android SDK with platforms;android-%s and NDK %s (or sdkmanager) not found. Check ANDROID_HOME, ANDROID_SDK_ROOT, or PATH.\n' \
+        "$compile_sdk" "$ndk_version" >&2
+    return 1
 }
 
 build_android() {
     local sdk
     sdk="$(android_sdk)" || return $?
     local -x ANDROID_HOME="$sdk"
+    local -x ANDROID_SDK_ROOT="$sdk"
     local arch abi
     local swappy=yes
     for abi in arm64-v8a armeabi-v7a x86 x86_64; do
