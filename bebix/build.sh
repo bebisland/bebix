@@ -16,16 +16,85 @@ for cmd in fzf scons; do
     fi
 done
 
+# Render Ninja's completed-edge count without hiding compiler diagnostics.
+render_progress() {
+    local line done total percent filled width=28 bar empty active=0
+    local progress_re='^\[([0-9]+)/([0-9]+)\] (Compiling|Archiving|Linking|Defer to SCons to build|Generating|Building|Copying|Installing|Running)( |$)'
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        line="${line//$'\033[K'/}"
+        line="${line//$'\033[2K'/}"
+        [[ -z "$line" ]] && continue
+        if [[ "$line" =~ $progress_re ]]; then
+            done=${BASH_REMATCH[1]}
+            total=${BASH_REMATCH[2]}
+            if (( total > 0 )); then
+                percent=$((done * 100 / total))
+                filled=$((done * width / total))
+                (( filled > width )) && filled=$width
+                printf -v bar '%*s' "$filled" ''
+                printf -v empty '%*s' "$((width - filled))" ''
+                printf '\r\033[2KBuilding [%s%s] %3d%% (%d/%d)' "${bar// /#}" "${empty// /-}" "$percent" "$done" "$total"
+                active=1
+            fi
+            continue
+        fi
+        case "$line" in
+            'scons: Reading SConscript files ...'|'SCU: Generating build files...'*|'Using linker program: '*|'Building for platform '*|'Using LTO: '*|'Initializing ninja tool...'*|'SCons running in ninja mode.'*|'scons: done reading SConscript files.'|'scons: Building targets ...'|'Generating: build.'*.ninja|'ninja will be run with command line targets:'*|'Executing: '*'/ninja '*|'scons: done building targets.')
+                continue ;;
+        esac
+        if (( active )); then
+            printf '\r\033[2K'
+            active=0
+        fi
+        printf '%s\n' "$line"
+    done
+    if (( active )); then printf '\n'; fi
+    return 0
+}
+
+run_build() {
+    local profile="$1"
+    shift
+    local log="$ROOT/bin/build-logs/$profile.log"
+    local -a statuses
+    mkdir -p "$(dirname -- "$log")" || return $?
+    # Plain output for CI, redirected output, or explicit verbose mode.
+    if [[ ! -t 1 || "${VERBOSE:-0}" == 1 || "${USE_NINJA:-1}" != 1 ]] || ! command -v ninja &>/dev/null; then
+        "$@" 2>&1 | tee "$log"
+        statuses=("${PIPESTATUS[@]}")
+    else
+        echo 'Preparing build...'
+        NINJA_STATUS='[%f/%t] ' PYTHONUNBUFFERED=1 "$@" 2>&1 | tee "$log" | stdbuf -o0 tr '\r' '\n' | render_progress
+        statuses=("${PIPESTATUS[@]}")
+    fi
+    local status
+    for status in "${statuses[@]}"; do
+        if (( status != 0 )); then
+            printf 'Build failed (exit %s). Full log: %s\n' "$status" "$log" >&2
+            return "$status"
+        fi
+    done
+    echo "Build log: $log"
+}
+
 build() {
     local profile="$1"
     local -a ninja_args=()
     local -a platform_args=()
     local PATH="$PATH"
+    local EM_COMPILER_WRAPPER="${EM_COMPILER_WRAPPER:-}"
+    local CCACHE_TEMPDIR
 
     if [[ "$profile" == "web_release" ]]; then
+        mkdir -p bin/thinlto-cache/web
+
         platform_args+=(
             "platform=web"
             "target=template_release"
+            "lto=thin"
+            "linkflags=-Wl,--thinlto-cache-dir=bin/thinlto-cache/web"
+            "import_env_vars=EM_COMPILER_WRAPPER"
         )
     fi
 
@@ -39,6 +108,14 @@ build() {
         fi
 
         export PATH="$llvm_mingw/bin:$PATH"
+
+        mkdir -p bin/thinlto-cache/windows
+
+        platform_args+=(
+            "lto=thin"
+            "linkflags=-Wl,--thinlto-cache-dir=bin/thinlto-cache/windows"
+        )
+
         echo "Toolchain: LLVM-MinGW"
     fi
 
@@ -52,11 +129,32 @@ build() {
     echo "Parallel jobs: $JOBS"
 
     if command -v ccache &>/dev/null; then
-        if [[ ":$PATH:" != *":/usr/lib/ccache/bin:"* ]]; then
-            export PATH="/usr/lib/ccache/bin:$PATH"
+        local ccache_bin
+        ccache_bin="$(command -v ccache)"
+
+        mkdir -p "$ROOT/bin/ccache-tmp"
+        export CCACHE_TEMPDIR="$ROOT/bin/ccache-tmp"
+
+        local wrapper_dir="$ROOT/bin/ccache-wrappers"
+        mkdir -p "$wrapper_dir"
+
+        local compiler
+        for compiler in clang clang++; do
+            ln -sf "$ccache_bin" "$wrapper_dir/$compiler"
+        done
+
+        if [[ "$profile" == "windows_release" ]]; then
+            for compiler in x86_64-w64-mingw32-clang x86_64-w64-mingw32-clang++; do
+                ln -sf "$ccache_bin" "$wrapper_dir/$compiler"
+            done
         fi
 
-        echo "Compiler cache: ccache (PATH wrapper)"
+        if [[ "$profile" == "web_release" ]]; then
+            export EM_COMPILER_WRAPPER="$ccache_bin"
+        fi
+
+        export PATH="$wrapper_dir:$PATH"
+        echo "Compiler cache: ccache"
     else
         echo "Compiler cache: Disabled"
     fi
@@ -76,7 +174,7 @@ build() {
 
     echo
 
-    scons \
+    run_build "$profile" scons \
         profile="$PROFILES/$profile.py" \
         "${platform_args[@]}" \
         "${ninja_args[@]}" \

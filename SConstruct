@@ -1206,6 +1206,10 @@ else:
 env["LIBSUFFIX"] = suffix + env["LIBSUFFIX"]
 env["SHLIBSUFFIX"] = suffix + env["SHLIBSUFFIX"]
 
+# Keep configuration-dependent generated sources separate across builds.
+env["BEBIX_GENERATED_DIR"] = "#bin/generated/" + suffix.lstrip(".")
+env.Prepend(CPPPATH=[env["BEBIX_GENERATED_DIR"]])
+
 env["OBJPREFIX"] = env["object_prefix"]
 env["SHOBJPREFIX"] = env["object_prefix"]
 

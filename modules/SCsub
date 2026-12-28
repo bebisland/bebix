@@ -17,12 +17,14 @@ Export("env_modules")
 
 # Header with MODULE_*_ENABLED defines.
 modules_enabled = env.CommandNoCache(
-    "modules_enabled.gen.h", env.Value(env.module_list), env.Run(modules_builders.modules_enabled_builder)
+    env["BEBIX_GENERATED_DIR"] + "/modules/modules_enabled.gen.h",
+    env.Value(env.module_list),
+    env.Run(modules_builders.modules_enabled_builder),
 )
 
 
 register_module_types = env.CommandNoCache(
-    "register_module_types.gen.cpp",
+    env["BEBIX_GENERATED_DIR"] + "/modules/register_module_types.gen.cpp",
     [env.Value(env.modules_detected), modules_enabled],
     env.Run(modules_builders.register_module_types_builder),
 )

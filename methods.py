@@ -1293,9 +1293,7 @@ def generate_vs_project(env, original_args, project_name="godot"):
             properties.append(f"<ActiveProjectItemList_{x}>;{';'.join(itemlist[x])};</ActiveProjectItemList_{x}>")
         output = os.path.join("bin", f"godot{env['PROGSUFFIX']}")
 
-        # The modules_enabled.gen.h header containing the defines is only generated on build, and only for the most recently built
-        # platform, which means VS can't properly render code that's inside module-specific ifdefs. This adds those defines to the
-        # platform-specific VS props file, so that VS knows which defines are enabled for the selected platform.
+        # Supply module defines to VS even before the configuration-specific header is generated.
         env.Append(VSHINT_DEFINES=[f"MODULE_{module.upper()}_ENABLED" for module in env.module_list])
 
         with open("misc/msvs/props.template", "r", encoding="utf-8") as file:
@@ -1557,7 +1555,7 @@ def generated_wrapper(
     unassigned, the value is determined by file extension.
     """
 
-    with open(path, "wt", encoding="utf-8", newline="\n") as file:
+    with StringIO(newline="\n") as file:
         if not path.endswith(".out"):  # For test output, we only care about the content.
             file.write(generate_copyright_header(path))
             file.write("\n/* THIS FILE IS GENERATED. EDITS WILL BE LOST. */\n\n")
@@ -1572,6 +1570,17 @@ def generated_wrapper(
             file.write(str_io.getvalue().strip() or "/* NO CONTENT */")
 
         file.write("\n")
+        content = file.getvalue().encode("utf-8")
+
+    destination = Path(path)
+    try:
+        if destination.read_bytes() == content:
+            return
+    except FileNotFoundError:
+        pass
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(content)
+
 
 
 def get_buffer(path: str) -> bytes:
