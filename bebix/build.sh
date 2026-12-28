@@ -9,9 +9,6 @@ JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.logicalcpu
 cd "$ROOT"
 
 commands=(scons)
-if (( $# == 0 )); then
-    commands+=(fzf)
-fi
 for cmd in "${commands[@]}"; do
     if ! command -v "$cmd" &>/dev/null; then
         echo "Error: $cmd is not installed."
@@ -176,12 +173,12 @@ build() {
     local EM_COMPILER_WRAPPER="${EM_COMPILER_WRAPPER:-}"
 
     case "$profile" in
-        android_release)
+        android)
             platform_args+=("target=template_release" "lto=thin")
             ;;
     esac
 
-    if [[ "$profile" == "linux_release" ]] && command -v ld.lld &>/dev/null; then
+    if [[ "$profile" == "linux_x86_64" ]] && command -v ld.lld &>/dev/null; then
         mkdir -p bin/thinlto-cache/linux
         platform_args+=(
             "linker=lld"
@@ -190,7 +187,7 @@ build() {
         )
     fi
 
-    if [[ "$profile" == "web_release" ]]; then
+    if [[ "$profile" == "web" ]]; then
         local -x EM_CACHE="${EM_CACHE:-$ROOT/bin/emscripten-cache}"
         mkdir -p "$EM_CACHE" bin/thinlto-cache/web
 
@@ -202,7 +199,7 @@ build() {
         )
     fi
 
-    if [[ "$profile" == "windows_release" ]]; then
+    if [[ "$profile" == "win_x86_64" ]]; then
         local llvm_mingw="${LLVM_MINGW_ROOT:-/opt/llvm-mingw}"
 
         if [[ ! -x "$llvm_mingw/bin/x86_64-w64-mingw32-clang++" ]]; then
@@ -237,13 +234,13 @@ build() {
             platform_args+=("c_compiler_launcher=$ccache_bin" "cpp_compiler_launcher=$ccache_bin")
             local CCACHE
             unset CCACHE
-        elif [[ "$profile" != android_release ]]; then
+        elif [[ "$profile" != android ]]; then
             local wrapper_dir="$ROOT/bin/ccache-wrappers"
             mkdir -p "$wrapper_dir"
 
             local compiler
             local -a compilers=(clang clang++)
-            if [[ "$profile" == "windows_release" ]]; then
+            if [[ "$profile" == "win_x86_64" ]]; then
                 compilers+=(x86_64-w64-mingw32-clang x86_64-w64-mingw32-clang++)
             fi
             for compiler in "${compilers[@]}"; do
@@ -252,7 +249,7 @@ build() {
                 fi
             done
 
-            if [[ "$profile" == "web_release" ]]; then
+            if [[ "$profile" == "web" ]]; then
                 export EM_COMPILER_WRAPPER="$ccache_bin"
             fi
             export PATH="$wrapper_dir:$PATH"
@@ -359,7 +356,7 @@ build_android() {
             ndk_root="$ndk_overlay"
         fi
         mkdir -p "$cache" || return $?
-        build android_release "android_release-$arch" "arch=$arch" "swappy=$swappy" \
+        build android "android-$arch" "arch=$arch" "swappy=$swappy" \
             "android_ndk_root=$ndk_root" "linkflags=-Wl,--thinlto-cache-dir=$cache" || return $?
     done
     build_android_package
@@ -395,8 +392,8 @@ build_android_package() {
     local -x JAVA_HOME="$java_home"
     local -x PATH="$JAVA_HOME/bin:$PATH"
     local details
-    printf -v details 'Building Bebix: android_release-package\nParallel jobs: %s\nCompiler cache: Disabled\nBuild backend: Gradle' "$JOBS"
-    run_build android_release-package "$details" bash -c 'cd platform/android/java && exec ./gradlew --console=plain generateGodotTemplates' || return $?
+    printf -v details 'Building Bebix: android-package\nParallel jobs: %s\nCompiler cache: Disabled\nBuild backend: Gradle' "$JOBS"
+    run_build android-package "$details" bash -c 'cd platform/android/java && exec ./gradlew --console=plain generateGodotTemplates' || return $?
     if [[ ! -s bin/android_release.apk || ! -s bin/android_source.zip ]]; then
         finish_progress
         echo "Error: Gradle did not generate bin/android_release.apk and bin/android_source.zip." >&2
@@ -405,11 +402,9 @@ build_android_package() {
 }
 
 build_release_templates() {
-    if [[ "$(uname -s)" != Darwin ]]; then
-        build linux_release || return $?
-        build windows_release || return $?
-    fi
-    build web_release || return $?
+    build linux_x86_64 || return $?
+    build win_x86_64 || return $?
+    build web || return $?
     local android_status
     if android_status="$(android_sdk 2>&1)"; then
         build_android || return $?
@@ -423,29 +418,198 @@ build_all() {
     build_release_templates
 }
 
+# --- Build configuration (TUI) ---
+
+CONFIG_FILE="$ROOT/bebix/build.config"
+
+cfg_linux=1
+cfg_windows=1
+cfg_web=1
+cfg_android=1
+
+load_config() {
+    [[ -f "$CONFIG_FILE" ]] || return 0
+    local key value
+    while IFS='=' read -r key value; do
+        [[ "$key" =~ ^[[:space:]]*# ]] && continue
+        key="${key//[[:space:]]/}"
+        value="${value//[[:space:]]/}"
+        case "$key" in
+            linux)   cfg_linux="$value" ;;
+            windows) cfg_windows="$value" ;;
+            web)     cfg_web="$value" ;;
+            android) cfg_android="$value" ;;
+        esac
+    done < "$CONFIG_FILE"
+}
+
+save_config() {
+    {
+        printf 'linux=%s\n'   "$cfg_linux"
+        printf 'windows=%s\n' "$cfg_windows"
+        printf 'web=%s\n'     "$cfg_web"
+        printf 'android=%s\n' "$cfg_android"
+    } > "$CONFIG_FILE"
+}
+
+tui_build_one() {
+    case "$1" in
+        linux)
+            build linux_x86_64
+            ;;
+        windows)
+            build win_x86_64
+            ;;
+        web)
+            build web
+            ;;
+        android)
+            local android_status
+            if android_status="$(android_sdk 2>&1)"; then
+                build_android
+            else
+                build_notice "Skipping Android templates: ${android_status#Error: }"
+            fi
+            ;;
+    esac
+}
+
+tui_build_selected() {
+    if (( cfg_linux )); then
+        tui_build_one linux || return $?
+    fi
+    if (( cfg_windows )); then
+        tui_build_one windows || return $?
+    fi
+    if (( cfg_web )); then
+        tui_build_one web || return $?
+    fi
+    if (( cfg_android )); then
+        tui_build_one android || return $?
+    fi
+    build editor || return $?
+}
+
+tui_input() {
+    local key
+    local rest=''
+    IFS= read -rsn1 key || return 1
+    if [[ "$key" == $'\e' ]]; then
+        IFS= read -rsn2 -t 0.05 rest 2>/dev/null
+        key+="$rest"
+    fi
+    printf '%s' "$key"
+}
+
+tui_draw() {
+    local i label state mark
+    printf '\033[H'
+    printf '\033[1;33mbebis\033[0m\033[1m build\033[0m\033[K\n'
+    printf '\033[K\n'
+    printf '\033[1mrelease support\033[0m\033[K\n'
+    for i in 0 1 2 3; do
+        case $i in
+            0) label="linux"   ;;
+            1) label="windows" ;;
+            2) label="web"     ;;
+            3) label="android" ;;
+        esac
+        case $i in
+            0) state=$cfg_linux ;;
+            1) state=$cfg_windows ;;
+            2) state=$cfg_web ;;
+            3) state=$cfg_android ;;
+        esac
+        mark="$([[ $state == 1 ]] && echo x || echo ' ')"
+        if (( tui_index == i )); then
+            printf '  \033[1;33m[%s] %s\033[0m\033[K\n' "$mark" "$label"
+        else
+            printf '  [%s] %s\033[K\n' "$mark" "$label"
+        fi
+    done
+    printf '\033[K\n'
+    if (( tui_index == 4 )); then
+        printf '  \033[1;33mbuild\033[0m\033[K\n'
+    else
+        printf '  \033[1mbuild\033[0m\033[K\n'
+    fi
+    printf '\033[K\n'
+    printf '\033[2m  j/k or arrows: move   space: toggle   enter: build   q: quit\033[0m\033[K\n'
+}
+
+run_tui() {
+    load_config
+    tui_index=0
+    tui_built=0
+    tui_confirmed=0
+    local key
+    stty -icanon -echo min 1 time 0 2>/dev/null || true
+    trap 'stty sane 2>/dev/null || true; printf "\033[?25h"' EXIT
+    printf '\033[?25l\033[H\033[2J'
+    while true; do
+        tui_draw
+        key="$(tui_input)" || break
+        case "$key" in
+            $'\e[A'|k|$'\eOB') tui_index=$(( (tui_index + 4) % 5 )) ;;
+            $'\e[B'|j|$'\eOA') tui_index=$(( (tui_index + 1) % 5 )) ;;
+            ' ')
+                if (( tui_index == 4 )); then
+                    tui_confirmed=1
+                    break
+                fi
+                case $tui_index in
+                    0) cfg_linux=$((1 - cfg_linux)) ;;
+                    1) cfg_windows=$((1 - cfg_windows)) ;;
+                    2) cfg_web=$((1 - cfg_web)) ;;
+                    3) cfg_android=$((1 - cfg_android)) ;;
+                esac
+                save_config
+                ;;
+            ''|$'\r'|$'\n')
+                tui_confirmed=1
+                break
+                ;;
+            q|$'\e')
+                break
+                ;;
+        esac
+    done
+    stty sane 2>/dev/null || true
+    printf '\033[?25h\033[H\033[2J'
+    if (( tui_confirmed )); then
+        tui_built=1
+        if tui_build_selected; then
+            return 0
+        else
+            return $?
+        fi
+    fi
+    return 0
+}
+
+if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then
+    tui_status=0
+    run_tui || tui_status=$?
+    if (( tui_built )); then
+        if (( tui_status == 0 )); then
+            finish_progress
+            echo
+            echo "Bebix build completed successfully."
+            echo "Output directory: $ROOT/bin/"
+        fi
+    fi
+    exit "$tui_status"
+fi
+
 if (( $# )); then
     selection="$1"
 else
-    selection="$(
-        printf '%s\n' \
-            "All" \
-            "Editor" \
-            "Release Template - Linux" \
-            "Release Template - Windows" \
-            "Release Template - Web" \
-            "Release Template - Android" \
-            "Release Templates - All" \
-            "Exit" |
-        fzf \
-            --height=~20 \
-            --layout=reverse \
-            --border=rounded \
-            --border-label=" Bebix Build System " \
-            --prompt="Build > " \
-            --pointer=">" \
-            --no-multi \
-            --info=hidden
-    )" || exit 0
+    build_all
+    finish_progress
+    echo
+    echo "Bebix build completed successfully."
+    echo "Output directory: $ROOT/bin/"
+    exit 0
 fi
 
 case "$selection" in
@@ -458,16 +622,16 @@ case "$selection" in
     "Editor"|editor)
         build editor
         ;;
-    "Release Template - Linux"|linux|linux_release)
-        build linux_release
+    "Release Template - Linux"|linux|linux_x86_64)
+        build linux_x86_64
         ;;
-    "Release Template - Windows"|windows|windows_release)
-        build windows_release
+    "Release Template - Windows"|windows|win_x86_64)
+        build win_x86_64
         ;;
-    "Release Template - Web"|web|web_release)
-        build web_release
+    "Release Template - Web"|web)
+        build web
         ;;
-    "Release Template - Android"|android|android_release)
+    "Release Template - Android"|android)
         build_android
         ;;
     "Exit")

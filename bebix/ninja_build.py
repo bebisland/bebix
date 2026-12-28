@@ -117,7 +117,7 @@ def main(profile, jobs, *args):
     manifest = Path(f"build.{profile}.ninja")
     state = Path(".ninja") / manifest / "configure.key"
     key = graph_key(args)
-    needs_stamp = profile == "web_release" and not Path("bin/obj/emscripten_version.stamp").is_file()
+    needs_stamp = profile == "web" and not Path("bin/obj/emscripten_version.stamp").is_file()
     if needs_stamp or not manifest.is_file() or not state.is_file() or state.read_text() != key:
         state.unlink(missing_ok=True)
         status = subprocess.call(["scons", *args])
