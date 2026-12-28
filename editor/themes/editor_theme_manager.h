@@ -32,6 +32,7 @@
 
 #include "editor/themes/editor_theme.h"
 
+class Node;
 class StyleBoxFlat;
 class StyleBoxLine;
 class StyleBoxTexture;
@@ -218,6 +219,7 @@ private:
 	static void _populate_visual_shader_styles(const Ref<EditorTheme> &p_theme, ThemeConfiguration &p_config);
 
 	static void _reset_dirty_flag();
+	static void _poll_palette_files(Node *p_root);
 
 public:
 	static Ref<StyleBoxFlat> make_flat_stylebox(Color p_color, float p_margin_left = -1, float p_margin_top = -1, float p_margin_right = -1, float p_margin_bottom = -1, int p_corner_width = 0);
@@ -228,6 +230,7 @@ public:
 	static Ref<EditorTheme> generate_theme(const Ref<EditorTheme> &p_old_theme = nullptr);
 	static bool is_generated_theme_outdated();
 	static void set_theme_outdated();
+	static void watch_palette_changes(Node *p_root);
 
 	static bool is_dark_theme();
 	static bool is_dark_icon_and_font();

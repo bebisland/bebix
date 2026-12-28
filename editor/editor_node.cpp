@@ -1073,6 +1073,7 @@ void EditorNode::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_READY: {
+			EditorThemeManager::watch_palette_changes(this);
 			// Store the default order of bottom docks. It can only be determined dynamically.
 			PackedStringArray bottom_docks;
 			bottom_docks.reserve_exact(bottom_panel->get_tab_count());
@@ -4199,8 +4200,14 @@ void EditorNode::_check_system_theme_changed() {
 	DisplayServer *display_server = DisplayServer::get_singleton();
 
 	bool system_theme_changed = false;
+#ifdef LINUXBSD_ENABLED
+	const String palette_source = EDITOR_GET("interface/theme/palette_source");
+	const bool external_palette = palette_source != "Off";
+#else
+	const bool external_palette = false;
+#endif
 
-	if (follow_system_theme) {
+	if (follow_system_theme || external_palette) {
 		if (display_server->get_base_color() != last_system_base_color) {
 			system_theme_changed = true;
 			last_system_base_color = display_server->get_base_color();
@@ -4212,7 +4219,7 @@ void EditorNode::_check_system_theme_changed() {
 		}
 	}
 
-	if (use_system_accent_color) {
+	if (use_system_accent_color || external_palette) {
 		if (display_server->get_accent_color() != last_system_accent_color) {
 			system_theme_changed = true;
 			last_system_accent_color = display_server->get_accent_color();

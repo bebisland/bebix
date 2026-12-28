@@ -2565,7 +2565,7 @@ int Tree::draw_item(const Point2i &p_pos, const Point2 &p_draw_ofs, const Size2 
 			}
 
 			Color cell_color;
-			if (p_item->cells[i].custom_color) {
+			if (p_item->cells[i].custom_color && (!p_item->cells[i].selected || !get_theme_constant(SNAME("selection_uses_theme_font_color")))) {
 				cell_color = p_item->cells[i].color;
 			} else {
 				bool draw_as_hover = !drop_mode_flags && (select_mode == SELECT_ROW ? is_row_hovered : is_cell_hovered);

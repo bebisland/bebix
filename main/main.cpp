@@ -3211,8 +3211,8 @@ Error Main::setup2(bool p_show_boot_logo) {
 		if (!init_use_custom_screen && (editor || project_manager) && EditorPaths::get_singleton()->are_paths_valid()) {
 			ERR_FAIL_COND_V(!DirAccess::dir_exists_absolute(EditorPaths::get_singleton()->get_config_dir()), FAILED);
 
-			String config_file_path = EditorSettings::get_existing_settings_path();
-			if (FileAccess::exists(config_file_path)) {
+			const String config_file_path = EditorSettings::get_existing_settings_path();
+			if (!config_file_path.is_empty()) {
 				Error err;
 				Ref<FileAccess> f = FileAccess::open(config_file_path, FileAccess::READ, &err);
 				if (f.is_valid()) {

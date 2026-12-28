@@ -1281,6 +1281,12 @@
 			The saturation to use for editor icons. Higher values result in more vibrant colors.
 			[b]Note:[/b] The default editor icon saturation was increased by 30% in Godot 4.0 and later. To get Godot 3.x's icon saturation back, set [member interface/theme/icon_saturation] to [code]0.77[/code].
 		</member>
+		<member name="interface/theme/matugen_source_image" type="String" setter="" getter="">
+			Optional local image to use as the color source when [member interface/theme/palette_source] is set to [b]Matugen[/b].
+		</member>
+		<member name="interface/theme/palette_source" type="String" setter="" getter="">
+			Selects where the editor gets its palette on Linux. [b]Off[/b] uses the regular editor theme settings. [b]GTK[/b] reads the GTK 4 user color definitions or the active GTK 3 palette using Python 3 and PyGObject. [b]Qt[/b] reads the Qt application palette using Python 3 and a PySide or PyQt binding. [b]Matugen[/b] reads the palette exported by DankMaterialShell when available. Otherwise it uses the [code]matugen[/code] executable with the system accent color or the image chosen in [member interface/theme/matugen_source_image]. If the selected source is unavailable, the editor uses its regular theme settings.
+		</member>
 		<member name="interface/theme/relationship_line_opacity" type="float" setter="" getter="">
 			The opacity to use when drawing relationship lines in the editor's [Tree]-based GUIs (such as the Scene tree dock).
 		</member>

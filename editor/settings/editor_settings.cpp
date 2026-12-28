@@ -618,6 +618,10 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
 	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, "interface/inspector/color_picker_show_intensity", true, "");
 
 	// Theme
+#ifdef LINUXBSD_ENABLED
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_ENUM, "interface/theme/palette_source", "GTK", "Off,GTK,Qt,Matugen")
+	EDITOR_SETTING(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, "interface/theme/matugen_source_image", "", "*.png,*.jpg,*.jpeg,*.webp")
+#endif
 	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_ENUM, "interface/theme/follow_system_theme", false, "")
 	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_ENUM, "interface/theme/style", "Modern", "Modern,Classic")
 	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_ENUM, "interface/theme/color_preset", "Default", "Default,Breeze Dark,Godot 2,Godot 3,Gray,Light,Solarized (Dark),Solarized (Light),Black (OLED),Custom")
@@ -1405,6 +1409,11 @@ void EditorSettings::_rename_shortcut(const String &p_old_path, const String &p_
 
 // PUBLIC METHODS
 
+static bool _settings_file_has_content(const String &p_path) {
+	const Ref<FileAccess> file = FileAccess::open(p_path, FileAccess::READ);
+	return file.is_valid() && file->get_length() > 0;
+}
+
 String EditorSettings::get_existing_settings_path() {
 	const String config_dir = EditorPaths::get_singleton()->get_config_dir();
 	int minor = GODOT_VERSION_MINOR;
@@ -1419,8 +1428,12 @@ String EditorSettings::get_existing_settings_path() {
 			filename = vformat("editor_settings-%d.%d.tres", GODOT_VERSION_MAJOR, minor);
 			minor--;
 		}
-	} while (minor >= 0 && !FileAccess::exists(config_dir.path_join(filename)));
-	return config_dir.path_join(filename);
+		const String path = config_dir.path_join(filename);
+		if (_settings_file_has_content(path)) {
+			return path;
+		}
+	} while (minor >= 0);
+	return String();
 }
 
 String EditorSettings::get_newest_settings_path() {
@@ -1454,11 +1467,8 @@ void EditorSettings::create() {
 	}
 
 	if (EditorPaths::get_singleton()->are_paths_valid()) {
-		// Validate editor config file.
-		ERR_FAIL_COND(!DirAccess::dir_exists_absolute(EditorPaths::get_singleton()->get_config_dir()));
-
 		config_file_path = get_existing_settings_path();
-		if (!FileAccess::exists(config_file_path)) {
+		if (config_file_path.is_empty()) {
 			config_file_path = get_newest_settings_path();
 			goto fail;
 		}
@@ -1476,6 +1486,7 @@ void EditorSettings::create() {
 #ifdef BEBIX
 		singleton->erase("run/platforms/linuxbsd/prefer_wayland");
 #endif // BEBIX
+		singleton->erase("interface/theme/matugen");
 		print_verbose("EditorSettings: Load OK!");
 
 		singleton->init_shortcuts();
@@ -1584,20 +1595,48 @@ void EditorSettings::save() {
 	if (!singleton.ptr()) {
 		return;
 	}
-	// Only save if a setting has been changed or
-	// the setting file for this version does not exist yet.
-	// Fixes issues when multiple editor instances are open.
-	if (singleton->changed_settings.is_empty() && FileAccess::exists(singleton->get_path())) {
+	// Save empty files again even if no settings were changed.
+	const String path = singleton->get_path();
+	if (path.is_empty() || (singleton->changed_settings.is_empty() && _settings_file_has_content(path))) {
 		return;
 	}
 
-	Error err = ResourceSaver::save(singleton);
-	if (err != OK) {
-		ERR_PRINT("Error saving editor settings to " + singleton->get_path());
-	} else {
-		singleton->changed_settings.clear();
-		print_verbose("EditorSettings: Save OK!");
+	// Stage the resource next to the destination so replacing it is atomic.
+	// Save through a symlink instead of replacing the link itself.
+	String destination = path;
+	for (int depth = 0; depth < 16; depth++) {
+		const Ref<DirAccess> dir = DirAccess::open(destination.get_base_dir());
+		if (dir.is_null() || !dir->is_link(destination.get_file())) {
+			break;
+		}
+		const String target = dir->read_link(destination.get_file());
+		ERR_FAIL_COND_MSG(target.is_empty() || depth == 15, "Cannot resolve the editor settings link at " + path);
+		destination = (target.is_absolute_path() ? target : destination.get_base_dir().path_join(target)).simplify_path();
 	}
+	const String temporary_path = destination.get_base_dir().path_join(vformat(".%s.%d.%d.tres",
+			destination.get_file().get_basename(), OS::get_singleton()->get_process_id(), OS::get_singleton()->get_ticks_usec()));
+	Error err = ResourceSaver::save(singleton, temporary_path);
+	if (err == OK) {
+		err = _settings_file_has_content(temporary_path) ? OK : ERR_FILE_CANT_WRITE;
+	}
+#ifdef UNIX_ENABLED
+	if (err == OK && FileAccess::exists(destination)) {
+		err = FileAccess::set_unix_permissions(temporary_path, FileAccess::get_unix_permissions(destination));
+	}
+#endif
+	if (err == OK) {
+		err = DirAccess::rename_absolute(temporary_path, destination);
+	}
+	if (err != OK) {
+		if (FileAccess::exists(temporary_path)) {
+			DirAccess::remove_absolute(temporary_path);
+		}
+		ERR_PRINT("Error saving editor settings to " + path);
+		return;
+	}
+
+	singleton->changed_settings.clear();
+	print_verbose("EditorSettings: Save OK!");
 }
 
 PackedStringArray EditorSettings::get_changed_settings() const {

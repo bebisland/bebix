@@ -1684,7 +1684,7 @@ void ItemList::_notification(int p_what) {
 
 				if (!items[i].text.is_empty()) {
 					Color txt_modulate;
-					if (items[i].custom_fg != Color()) {
+					if (items[i].custom_fg != Color() && (!is_selected || !get_theme_constant(SNAME("selection_uses_theme_font_color")))) {
 						txt_modulate = items[i].custom_fg;
 					} else if (is_disabled) {
 						if (is_hovered) {
