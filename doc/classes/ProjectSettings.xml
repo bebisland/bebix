@@ -954,6 +954,9 @@
 		<member name="display/display_server/driver.ios" type="String" setter="" getter="">
 			iOS override for [member display/display_server/driver].
 		</member>
+		<member name="display/display_server/driver.linuxbsd" type="String" setter="" getter="">
+			Linux/BSD override for [member display/display_server/driver]. Use [code]default[/code] to preserve automatic display server selection, or [code]headless[/code] to run without a display server.
+		</member>
 		<member name="display/display_server/driver.macos" type="String" setter="" getter="">
 			MacOS override for [member display/display_server/driver].
 		</member>
