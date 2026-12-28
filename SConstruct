@@ -902,8 +902,10 @@ else:
             env.AppendUnique(CCFLAGS=[f"-ffile-prefix-map={project_path}=."])
             env.AppendUnique(LINKFLAGS=[f"-ffile-prefix-map={project_path}=."])
     else:
-        if methods.is_apple_clang(env):
-            # Apple Clang, its linker doesn't like -s.
+        if methods.is_apple_clang(env) or (
+            env["platform"] in ["macos", "ios"] and "APPLE_LLVM_CROSS" in os.environ
+        ):
+            # Apple ld and ld64.lld use these flags instead of the obsolete -s alias.
             env.AppendUnique(LINKFLAGS=["-Wl,-S", "-Wl,-x", "-Wl,-dead_strip"])
         elif methods.using_emcc(env):
             # Emscripten can use separate -s for build options, so pass the alias directly to the linker.
@@ -1198,6 +1200,8 @@ if env.editor_build:
 env["PROGSUFFIX_WRAP"] = suffix + env.module_version_string + ".console" + env["PROGSUFFIX"]
 env["PROGSUFFIX"] = suffix + env.module_version_string + env["PROGSUFFIX"]
 env["OBJSUFFIX"] = suffix + env["OBJSUFFIX"]
+if env["platform"] == "android":
+    env["SHOBJSUFFIX"] = suffix + env["SHOBJSUFFIX"]
 # (SH)LIBSUFFIX will be used for our own built libraries
 # LIBSUFFIXES contains LIBSUFFIX and SHLIBSUFFIX by default,
 # so we need to append the default suffixes to keep the ability

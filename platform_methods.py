@@ -77,7 +77,7 @@ def lipo(prefix, suffix):
     from pathlib import Path
 
     target_bin = ""
-    lipo_command = ["lipo", "-create"]
+    lipo_command = [shutil.which("lipo") or "llvm-lipo", "-create"]
     arch_found = 0
 
     for arch in architectures:
@@ -90,7 +90,7 @@ def lipo(prefix, suffix):
     if arch_found > 1:
         target_bin = prefix + ".fat" + suffix
         lipo_command += ["-output", target_bin]
-        subprocess.run(lipo_command)
+        subprocess.run(lipo_command, check=True)
 
     return target_bin
 
@@ -231,7 +231,7 @@ def combine_libs_apple_embedded(target, source, env):
         libtool = "$APPLE_TOOLCHAIN_PATH/usr/bin/${apple_target_triple}libtool"
     else:
         libtool = "$APPLE_TOOLCHAIN_PATH/usr/bin/libtool"
-    env.Execute(
+    return env.Execute(
         libtool + ' -static -o "' + lib_path + '" ' + " ".join([('"' + lib.srcnode().abspath + '"') for lib in source])
     )
 
@@ -355,12 +355,13 @@ def generate_bundle_apple_embedded(platform, framework_dir, framework_dir_sim, u
 
     if use_mkv:
         mvk_path = detect_mvk(env, "ios-arm64")
-        if mvk_path != "":
-            shutil.copytree(mvk_path + "/ios-arm64", app_dir + "/MoltenVK.xcframework/ios-arm64")
-            shutil.copytree(
-                mvk_path + "/ios-arm64_x86_64-simulator", app_dir + "/MoltenVK.xcframework/ios-arm64_x86_64-simulator"
-            )
-            shutil.copy(mvk_path + "/Info.plist", app_dir + "/MoltenVK.xcframework/Info.plist")
+        if not mvk_path:
+            raise FileNotFoundError("MoltenVK XCFramework not found. Set the vulkan_sdk_path SCons option.")
+        shutil.copytree(mvk_path + "/ios-arm64", app_dir + "/MoltenVK.xcframework/ios-arm64")
+        shutil.copytree(
+            mvk_path + "/ios-arm64_x86_64-simulator", app_dir + "/MoltenVK.xcframework/ios-arm64_x86_64-simulator"
+        )
+        shutil.copy(mvk_path + "/Info.plist", app_dir + "/MoltenVK.xcframework/Info.plist")
 
     if env["accesskit"]:
         ak_sdk_path = env.get("accesskit_sdk_path")

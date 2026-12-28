@@ -44,6 +44,7 @@ def get_opts():
 
     return [
         ("ANDROID_HOME", "Path to the Android SDK", get_env_android_sdk_root()),
+        ("android_ndk_root", "Path to an Android NDK toolchain root override", ""),
         (
             "ndk_platform",
             'Target platform (android-<api>, e.g. "android-' + str(get_min_target_api()) + '")',
@@ -124,7 +125,7 @@ def install_ndk_if_needed(env: "SConsEnvironment"):
                 f' are installed, or install NDK version "{get_ndk_version()}" manually.'
             )
             sys.exit(255)
-    env["ANDROID_NDK_ROOT"] = get_android_ndk_root(env)
+    env["ANDROID_NDK_ROOT"] = env["android_ndk_root"] or get_android_ndk_root(env)
 
 
 def detect_swappy():

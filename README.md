@@ -5,6 +5,7 @@ it's just a fork of [godot](https://github.com/godotengine/godot)
 ## what it does
 
 - linux/wayland first, because that's what i use
+- embedded games default to stretch to fit
 - vulkan by default, opengl if things go wrong
 - removed directx, metal, angle, metalfx, accesskit, webxr & visionos support
     - yeah, i'm deleting the good stuff too if i don't like them
@@ -23,12 +24,18 @@ cd bebix
 
 it's for linux. penguin supremacy.
 
-install [godot's usual stuff](https://docs.godotengine.org/en/latest/contributing/development/compiling/index.html) and some extra stuff:
+install those:
 
-- mold
+- fzf
+- python
+- clang, llvm, llvm-mingw & lld (23.1.7)
 - ninja & python-ninja
 - ccache
-- fzf
+- scons & mold
+- emscripten sdk
+- android sdk, ndk 29.0.14206865, java 17 & gradle 8.14.5
+- macos sdk 26.1
+- moltenvk 1.4.1 (macos universal static xcframework)
 
 now do the thing:
 
