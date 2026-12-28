@@ -192,7 +192,7 @@ class GameView : public VBoxContainer {
 
 	bool embed_on_play = true;
 	bool make_floating_on_play = true;
-	EmbedSizeMode embed_size_mode = SIZE_MODE_FIXED;
+	EmbedSizeMode embed_size_mode = SIZE_MODE_STRETCH;
 	bool paused = false;
 	Size2 size_paused;
 
