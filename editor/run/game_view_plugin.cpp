@@ -954,10 +954,12 @@ GameView::EmbedAvailability GameView::_get_embed_available() {
 	if (get_tree()->get_root()->is_embedding_subwindows()) {
 		return EMBED_NOT_AVAILABLE_SINGLE_WINDOW_MODE;
 	}
+#ifndef LINUXBSD_ENABLED
 	String display_driver = GLOBAL_GET("display/display_server/driver");
 	if (display_driver == "headless") {
 		return EMBED_NOT_AVAILABLE_PROJECT_DISPLAY_DRIVER;
 	}
+#endif
 
 	if (RunInstancesDialog::get_singleton()) {
 		List<String> instance_args;
@@ -1159,8 +1161,19 @@ void GameView::_hdr_state_received(const Array &p_state) {
 		int error_item_index = menu->get_item_index(WINDOW_HDR_OUTPUT_ERROR);
 		String error_text = !display_server_supports_hdr_output ? TTRC("Display server does not support HDR output.")
 																: TTRC("Renderer does not support HDR output.");
+#ifndef BEBIX
 		String error_tooltip_text = !display_server_supports_hdr_output ? TTRC("Change the display/display_server/driver\nadvanced project setting to a driver\nthat supports HDR output.")
 																		: TTRC("Change the rendering/renderer/rendering_method\nproject setting to a renderer that supports HDR output and\nthe rendering/rendering_device/driver advanced project\nsetting to a driver that supports HDR output.");
+#else
+		String error_tooltip_text;
+		if (display_server_supports_hdr_output) {
+			error_tooltip_text = TTRC("Change the rendering/renderer/rendering_method\nproject setting to a renderer that supports HDR output.");
+#ifndef LINUXBSD_ENABLED
+		} else {
+			error_tooltip_text = TTRC("Change the display/display_server/driver\nadvanced project setting to a driver\nthat supports HDR output.");
+#endif
+		}
+#endif // BEBIX
 		if (error_item_index < 0) {
 			menu->add_item(error_text, WINDOW_HDR_OUTPUT_ERROR);
 			error_item_index = menu->get_item_index(WINDOW_HDR_OUTPUT_ERROR);

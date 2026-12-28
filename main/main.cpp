@@ -2844,9 +2844,21 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 	// Make sure that headless is the last one, which it is assumed to be by design.
 	DEV_ASSERT(NULL_DISPLAY_DRIVER == DisplayServer::get_create_function_name(DisplayServer::get_create_function_count() - 1));
 
+#ifndef BEBIX
 	GLOBAL_DEF_NOVAL("display/display_server/driver", "default");
+#else
+#ifdef LINUXBSD_ENABLED
+	GLOBAL_DEF_INTERNAL("display/display_server/driver", "default");
+#else
+	GLOBAL_DEF_NOVAL("display/display_server/driver", "default");
+#endif
+#endif // BEBIX
 	GLOBAL_DEF_NOVAL(PropertyInfo(Variant::STRING, "display/display_server/driver.windows", PROPERTY_HINT_ENUM, "default,windows,headless"), "default");
+#ifndef BEBIX
 	GLOBAL_DEF_NOVAL(PropertyInfo(Variant::STRING, "display/display_server/driver.linuxbsd", PROPERTY_HINT_ENUM, "default,x11,wayland,headless"), "default");
+#else
+	GLOBAL_DEF_INTERNAL("display/display_server/driver.linuxbsd", "default");
+#endif // BEBIX
 	GLOBAL_DEF_NOVAL(PropertyInfo(Variant::STRING, "display/display_server/driver.android", PROPERTY_HINT_ENUM, "default,android,headless"), "default");
 #ifndef BEBIX
 	GLOBAL_DEF_NOVAL(PropertyInfo(Variant::STRING, "display/display_server/driver.ios", PROPERTY_HINT_ENUM, "default,iOS,headless"), "default");
@@ -3224,9 +3236,11 @@ Error Main::setup2(bool p_show_boot_logo) {
 					bool screen_found = false;
 					String screen_property;
 
+#ifndef BEBIX
 					bool prefer_wayland_found = false;
 					bool prefer_wayland = false;
 
+#endif // BEBIX
 					bool tablet_found = false;
 
 					bool ac_found = false;
@@ -3240,12 +3254,16 @@ Error Main::setup2(bool p_show_boot_logo) {
 						screen_found = true;
 					}
 
+#ifndef BEBIX
 					if (!display_driver.is_empty()) {
 						// Skip.
 						prefer_wayland_found = true;
 					}
 
 					while (!screen_found || !init_expand_to_title_found || !init_display_scale_found || !init_custom_scale_found || !prefer_wayland_found || !tablet_found || !ac_found) {
+#else
+					while (!screen_found || !init_expand_to_title_found || !init_display_scale_found || !init_custom_scale_found || !tablet_found || !ac_found) {
+#endif // BEBIX
 						assign = Variant();
 						next_tag.fields.clear();
 						next_tag.name = String();
@@ -3276,6 +3294,7 @@ Error Main::setup2(bool p_show_boot_logo) {
 							} else if (!init_custom_scale_found && assign == "interface/editor/appearance/custom_display_scale") {
 								init_custom_scale = value;
 								init_custom_scale_found = true;
+#ifndef BEBIX
 							} else if (!prefer_wayland_found && assign == "run/platforms/linuxbsd/prefer_wayland") {
 								if (!OS::get_singleton()->get_environment("WAYLAND_DISPLAY").is_empty()) {
 									// Do not prefer Wayland if not currently on a Wayland session.
@@ -3284,6 +3303,7 @@ Error Main::setup2(bool p_show_boot_logo) {
 									prefer_wayland = value;
 								}
 								prefer_wayland_found = true;
+#endif // BEBIX
 							} else if (!tablet_found && assign == "interface/editor/input/tablet_driver") {
 								tablet_driver_editor = value;
 								tablet_found = true;
@@ -3292,11 +3312,15 @@ Error Main::setup2(bool p_show_boot_logo) {
 					}
 
 					if (display_driver.is_empty()) {
+#ifndef BEBIX
 						if (prefer_wayland) {
 							display_driver = "wayland";
 						} else {
 							display_driver = "default";
 						}
+#else
+						display_driver = "default";
+#endif // BEBIX
 					}
 				}
 			}
@@ -3395,9 +3419,11 @@ Error Main::setup2(bool p_show_boot_logo) {
 	{
 		OS::get_singleton()->benchmark_begin_measure("Servers", "Display");
 
+#ifndef LINUXBSD_ENABLED
 		if (display_driver.is_empty()) {
 			display_driver = GLOBAL_GET("display/display_server/driver");
 		}
+#endif
 
 		int display_driver_idx = -1;
 

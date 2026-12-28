@@ -1324,6 +1324,7 @@ OS_LinuxBSD::OS_LinuxBSD() {
 	AudioDriverManager::add_driver(&driver_alsa);
 #endif
 
+#ifndef BEBIX
 #ifdef X11_ENABLED
 	DisplayServerX11::register_x11_driver();
 #endif
@@ -1331,6 +1332,16 @@ OS_LinuxBSD::OS_LinuxBSD() {
 #ifdef WAYLAND_ENABLED
 	DisplayServerWayland::register_wayland_driver();
 #endif
+#else
+	// Drivers are tried in registration order by default.
+#ifdef WAYLAND_ENABLED
+	DisplayServerWayland::register_wayland_driver();
+#endif
+
+#ifdef X11_ENABLED
+	DisplayServerX11::register_x11_driver();
+#endif
+#endif // BEBIX
 
 #ifdef FONTCONFIG_ENABLED
 #ifdef SOWRAP_ENABLED

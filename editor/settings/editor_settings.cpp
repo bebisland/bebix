@@ -1156,10 +1156,12 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
 
 	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, "run/output/max_lines", 10000, "100,100000,1")
 
+#ifndef BEBIX
 	// Platform
 	_initial_set("run/platforms/linuxbsd/prefer_wayland", false, true);
 	set_restart_if_changed("run/platforms/linuxbsd/prefer_wayland", true);
 
+#endif // BEBIX
 	/* Network */
 
 	// General
@@ -1471,6 +1473,9 @@ void EditorSettings::create() {
 		singleton->set_path(get_newest_settings_path()); // Settings can be loaded from older version file, so make sure it's newest.
 		singleton->save_changed_setting = true;
 
+#ifdef BEBIX
+		singleton->erase("run/platforms/linuxbsd/prefer_wayland");
+#endif // BEBIX
 		print_verbose("EditorSettings: Load OK!");
 
 		singleton->init_shortcuts();

@@ -946,16 +946,13 @@
 			Line width of the curve path geometry, visible when "Visible Paths" is enabled in the Debug menu.
 		</member>
 		<member name="display/display_server/driver" type="String" setter="" getter="">
-			Sets the driver to be used by the display server. This property can not be edited directly, instead, set the driver using the platform-specific overrides.
+			Sets the driver to be used by the display server through the platform-specific overrides. On Linux/BSD, the engine automatically tries Wayland first and falls back to X11 if Wayland cannot start.
 		</member>
 		<member name="display/display_server/driver.android" type="String" setter="" getter="">
 			Android override for [member display/display_server/driver].
 		</member>
 		<member name="display/display_server/driver.ios" type="String" setter="" getter="">
 			iOS override for [member display/display_server/driver].
-		</member>
-		<member name="display/display_server/driver.linuxbsd" type="String" setter="" getter="">
-			LinuxBSD override for [member display/display_server/driver].
 		</member>
 		<member name="display/display_server/driver.macos" type="String" setter="" getter="">
 			MacOS override for [member display/display_server/driver].
