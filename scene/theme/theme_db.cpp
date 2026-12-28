@@ -43,6 +43,7 @@
 #include "scene/resources/style_box.h"
 #include "scene/resources/texture.h"
 #include "scene/theme/default_theme.h"
+#include "scene/theme/theme_owner.h"
 #include "servers/rendering/rendering_server.h"
 #include "servers/text/text_server.h"
 
@@ -503,10 +504,13 @@ ThemeDB::~ThemeDB() {
 }
 
 void ThemeContext::_emit_changed() {
-	emit_signal(CoreStringName(changed));
+	ThemeOwner::notify_theme_context_changed(this);
 }
 
 void ThemeContext::set_themes(Vector<Ref<Theme>> &p_themes) {
+	if (themes == p_themes) {
+		return;
+	}
 	for (const Ref<Theme> &theme : themes) {
 		theme->disconnect_changed(callable_mp(this, &ThemeContext::_emit_changed));
 	}

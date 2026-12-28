@@ -759,7 +759,7 @@ void EditorNode::_update_system_menu_icons(bool p_dark_mode) {
 
 void EditorNode::_update_theme(bool p_skip_creation) {
 	if (!p_skip_creation) {
-		theme = EditorThemeManager::generate_theme(theme);
+		theme = EditorThemeManager::generate_theme();
 		DisplayServer::set_early_window_clear_color_override(true, theme->get_color(SNAME("background"), EditorStringName(Editor)));
 
 #if defined(MODULE_GDSCRIPT_ENABLED) || defined(MODULE_MONO_ENABLED)
@@ -768,6 +768,14 @@ void EditorNode::_update_theme(bool p_skip_creation) {
 			EditorHelpHighlighter::get_singleton()->clear_cache();
 		}
 #endif
+	}
+
+	OS *os = OS::get_singleton();
+	String benchmark_context;
+	if (os->is_use_benchmark_set()) {
+		static int apply_count = 0;
+		benchmark_context = vformat("EditorTheme Apply (Run %d)", apply_count++);
+		os->benchmark_begin_measure(benchmark_context, "Apply Contexts");
 	}
 
 	Vector<Ref<Theme>> editor_themes;
@@ -793,6 +801,11 @@ void EditorNode::_update_theme(bool p_skip_creation) {
 
 	if (CanvasItemEditor::get_singleton()->get_theme_preview() == CanvasItemEditor::THEME_PREVIEW_EDITOR) {
 		update_preview_themes(CanvasItemEditor::THEME_PREVIEW_EDITOR);
+	}
+
+	if (!benchmark_context.is_empty()) {
+		os->benchmark_end_measure(benchmark_context, "Apply Contexts");
+		os->benchmark_begin_measure(benchmark_context, "Refresh Editor");
 	}
 
 	// Update styles.
@@ -828,6 +841,9 @@ void EditorNode::_update_theme(bool p_skip_creation) {
 #ifdef ANDROID_ENABLED
 	DisplayServer::get_singleton()->window_set_color(theme->get_color(SNAME("background"), EditorStringName(Editor)));
 #endif
+	if (!benchmark_context.is_empty()) {
+		os->benchmark_end_measure(benchmark_context, "Refresh Editor");
+	}
 }
 
 Ref<Texture2D> EditorNode::get_editor_theme_native_menu_icon(const StringName &p_name, bool p_global_menu, bool p_dark_mode) const {

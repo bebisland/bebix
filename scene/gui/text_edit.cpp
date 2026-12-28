@@ -2591,7 +2591,6 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 					column_selection_mouse_start = mpos;
 					column_selection_end = Point2i(-1, -1);
 					if (mb->is_shift_pressed()) {
-						_push_current_op();
 						_update_column_selection(pos);
 						accept_event();
 						return;
@@ -9359,6 +9358,7 @@ void TextEdit::_update_column_selection(const Point2i &p_end) {
 	}
 
 	if (!column_selection_dragging) {
+		_push_current_op();
 		column_selection_dragging = true;
 		dragging_selection = true;
 		selection_drag_attempt = false;

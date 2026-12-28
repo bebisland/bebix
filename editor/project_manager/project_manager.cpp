@@ -235,7 +235,7 @@ void ProjectManager::_update_size_limits() {
 
 void ProjectManager::_update_theme(bool p_skip_creation) {
 	if (!p_skip_creation) {
-		theme = EditorThemeManager::generate_theme(theme);
+		theme = EditorThemeManager::generate_theme();
 		DisplayServer::set_early_window_clear_color_override(true, theme->get_color("background", EditorStringName(Editor)));
 	}
 

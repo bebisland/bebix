@@ -3933,13 +3933,13 @@ Ref<Texture2D> Control::get_theme_icon(const StringName &p_name, const StringNam
 		}
 	}
 
-	if (data.theme_icon_cache.has(p_theme_type) && data.theme_icon_cache[p_theme_type].has(p_name)) {
-		return data.theme_icon_cache[p_theme_type][p_name];
+	if (const auto *items = data.theme_icon_cache.getptr(p_theme_type)) {
+		if (const Ref<Texture2D> *cached = items->getptr(p_name)) {
+			return *cached;
+		}
 	}
 
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	Ref<Texture2D> icon = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_ICON, p_name, theme_types);
+	Ref<Texture2D> icon = data.theme_owner->get_theme_item(Theme::DATA_TYPE_ICON, p_name, p_theme_type);
 	data.theme_icon_cache[p_theme_type][p_name] = icon;
 	return icon;
 }
@@ -3957,13 +3957,13 @@ Ref<StyleBox> Control::get_theme_stylebox(const StringName &p_name, const String
 		}
 	}
 
-	if (data.theme_style_cache.has(p_theme_type) && data.theme_style_cache[p_theme_type].has(p_name)) {
-		return data.theme_style_cache[p_theme_type][p_name];
+	if (const auto *items = data.theme_style_cache.getptr(p_theme_type)) {
+		if (const Ref<StyleBox> *cached = items->getptr(p_name)) {
+			return *cached;
+		}
 	}
 
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	Ref<StyleBox> style = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_STYLEBOX, p_name, theme_types);
+	Ref<StyleBox> style = data.theme_owner->get_theme_item(Theme::DATA_TYPE_STYLEBOX, p_name, p_theme_type);
 	data.theme_style_cache[p_theme_type][p_name] = style;
 	return style;
 }
@@ -3981,13 +3981,13 @@ Ref<Font> Control::get_theme_font(const StringName &p_name, const StringName &p_
 		}
 	}
 
-	if (data.theme_font_cache.has(p_theme_type) && data.theme_font_cache[p_theme_type].has(p_name)) {
-		return data.theme_font_cache[p_theme_type][p_name];
+	if (const auto *items = data.theme_font_cache.getptr(p_theme_type)) {
+		if (const Ref<Font> *cached = items->getptr(p_name)) {
+			return *cached;
+		}
 	}
 
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	Ref<Font> font = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_FONT, p_name, theme_types);
+	Ref<Font> font = data.theme_owner->get_theme_item(Theme::DATA_TYPE_FONT, p_name, p_theme_type);
 	data.theme_font_cache[p_theme_type][p_name] = font;
 	return font;
 }
@@ -4005,13 +4005,13 @@ int Control::get_theme_font_size(const StringName &p_name, const StringName &p_t
 		}
 	}
 
-	if (data.theme_font_size_cache.has(p_theme_type) && data.theme_font_size_cache[p_theme_type].has(p_name)) {
-		return data.theme_font_size_cache[p_theme_type][p_name];
+	if (const auto *items = data.theme_font_size_cache.getptr(p_theme_type)) {
+		if (const int *cached = items->getptr(p_name)) {
+			return *cached;
+		}
 	}
 
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	int font_size = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_FONT_SIZE, p_name, theme_types);
+	int font_size = data.theme_owner->get_theme_item(Theme::DATA_TYPE_FONT_SIZE, p_name, p_theme_type);
 	data.theme_font_size_cache[p_theme_type][p_name] = font_size;
 	return font_size;
 }
@@ -4029,13 +4029,13 @@ Color Control::get_theme_color(const StringName &p_name, const StringName &p_the
 		}
 	}
 
-	if (data.theme_color_cache.has(p_theme_type) && data.theme_color_cache[p_theme_type].has(p_name)) {
-		return data.theme_color_cache[p_theme_type][p_name];
+	if (const auto *items = data.theme_color_cache.getptr(p_theme_type)) {
+		if (const Color *cached = items->getptr(p_name)) {
+			return *cached;
+		}
 	}
 
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	Color color = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_COLOR, p_name, theme_types);
+	Color color = data.theme_owner->get_theme_item(Theme::DATA_TYPE_COLOR, p_name, p_theme_type);
 	data.theme_color_cache[p_theme_type][p_name] = color;
 	return color;
 }
@@ -4053,13 +4053,13 @@ int Control::get_theme_constant(const StringName &p_name, const StringName &p_th
 		}
 	}
 
-	if (data.theme_constant_cache.has(p_theme_type) && data.theme_constant_cache[p_theme_type].has(p_name)) {
-		return data.theme_constant_cache[p_theme_type][p_name];
+	if (const auto *items = data.theme_constant_cache.getptr(p_theme_type)) {
+		if (const int *cached = items->getptr(p_name)) {
+			return *cached;
+		}
 	}
 
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	int constant = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_CONSTANT, p_name, theme_types);
+	int constant = data.theme_owner->get_theme_item(Theme::DATA_TYPE_CONSTANT, p_name, p_theme_type);
 	data.theme_constant_cache[p_theme_type][p_name] = constant;
 	return constant;
 }
@@ -4077,13 +4077,13 @@ Ref<AudioStream> Control::get_theme_sound(const StringName &p_name, const String
 		}
 	}
 
-	if (data.theme_audio_cache.has(p_theme_type) && data.theme_audio_cache[p_theme_type].has(p_name)) {
-		return data.theme_audio_cache[p_theme_type][p_name];
+	if (const auto *items = data.theme_audio_cache.getptr(p_theme_type)) {
+		if (const Ref<AudioStream> *cached = items->getptr(p_name)) {
+			return *cached;
+		}
 	}
 
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	Ref<AudioStream> audio = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_SOUND, p_name, theme_types);
+	Ref<AudioStream> audio = data.theme_owner->get_theme_item(Theme::DATA_TYPE_SOUND, p_name, p_theme_type);
 	data.theme_audio_cache[p_theme_type][p_name] = audio;
 	return audio;
 }
@@ -4285,8 +4285,11 @@ void Control::add_theme_icon_override(const StringName &p_name, RequiredParam<Te
 	ERR_MAIN_THREAD_GUARD;
 	EXTRACT_PARAM_OR_FAIL(icon, p_icon);
 
-	if (data.theme_icon_override.has(p_name)) {
-		data.theme_icon_override[p_name]->disconnect_changed(callable_mp(this, &Control::_notify_theme_override_changed));
+	if (const Ref<Texture2D> *previous = data.theme_icon_override.getptr(p_name)) {
+		if (*previous == icon) {
+			return;
+		}
+		(*previous)->disconnect_changed(callable_mp(this, &Control::_notify_theme_override_changed));
 	}
 
 	data.theme_icon_override[p_name] = icon;
@@ -4298,8 +4301,11 @@ void Control::add_theme_style_override(const StringName &p_name, RequiredParam<S
 	ERR_MAIN_THREAD_GUARD;
 	EXTRACT_PARAM_OR_FAIL(style, p_style);
 
-	if (data.theme_style_override.has(p_name)) {
-		data.theme_style_override[p_name]->disconnect_changed(callable_mp(this, &Control::_notify_theme_override_changed));
+	if (const Ref<StyleBox> *previous = data.theme_style_override.getptr(p_name)) {
+		if (*previous == style) {
+			return;
+		}
+		(*previous)->disconnect_changed(callable_mp(this, &Control::_notify_theme_override_changed));
 	}
 
 	data.theme_style_override[p_name] = style;
@@ -4311,8 +4317,11 @@ void Control::add_theme_font_override(const StringName &p_name, RequiredParam<Fo
 	ERR_MAIN_THREAD_GUARD;
 	EXTRACT_PARAM_OR_FAIL(font, p_font);
 
-	if (data.theme_font_override.has(p_name)) {
-		data.theme_font_override[p_name]->disconnect_changed(callable_mp(this, &Control::_notify_theme_override_changed));
+	if (const Ref<Font> *previous = data.theme_font_override.getptr(p_name)) {
+		if (*previous == font) {
+			return;
+		}
+		(*previous)->disconnect_changed(callable_mp(this, &Control::_notify_theme_override_changed));
 	}
 
 	data.theme_font_override[p_name] = font;
@@ -4322,18 +4331,33 @@ void Control::add_theme_font_override(const StringName &p_name, RequiredParam<Fo
 
 void Control::add_theme_font_size_override(const StringName &p_name, int p_font_size) {
 	ERR_MAIN_THREAD_GUARD;
+	if (const int *previous = data.theme_font_size_override.getptr(p_name)) {
+		if (*previous == p_font_size) {
+			return;
+		}
+	}
 	data.theme_font_size_override[p_name] = p_font_size;
 	_notify_theme_override_changed();
 }
 
 void Control::add_theme_color_override(const StringName &p_name, const Color &p_color) {
 	ERR_MAIN_THREAD_GUARD;
+	if (const Color *previous = data.theme_color_override.getptr(p_name)) {
+		if (*previous == p_color) {
+			return;
+		}
+	}
 	data.theme_color_override[p_name] = p_color;
 	_notify_theme_override_changed();
 }
 
 void Control::add_theme_constant_override(const StringName &p_name, int p_constant) {
 	ERR_MAIN_THREAD_GUARD;
+	if (const int *previous = data.theme_constant_override.getptr(p_name)) {
+		if (*previous == p_constant) {
+			return;
+		}
+	}
 	data.theme_constant_override[p_name] = p_constant;
 	_notify_theme_override_changed();
 }
@@ -4342,8 +4366,11 @@ void Control::add_theme_sound_override(const StringName &p_name, const Ref<Audio
 	ERR_MAIN_THREAD_GUARD;
 	ERR_FAIL_COND(!p_sound.is_valid());
 
-	if (data.theme_sound_override.has(p_name)) {
-		data.theme_sound_override[p_name]->disconnect_changed(callable_mp(this, &Control::_notify_theme_override_changed));
+	if (const Ref<AudioStream> *previous = data.theme_sound_override.getptr(p_name)) {
+		if (*previous == p_sound) {
+			return;
+		}
+		(*previous)->disconnect_changed(callable_mp(this, &Control::_notify_theme_override_changed));
 	}
 
 	data.theme_sound_override[p_name] = p_sound;

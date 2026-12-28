@@ -190,6 +190,10 @@ void ThemeOwner::get_theme_type_dependencies(const Node *p_for_node, const Strin
 
 	// If we are looking for dependencies of the current class (or a variation of it), check relevant themes.
 	if (p_theme_type == StringName() || p_theme_type == type_name || p_theme_type == type_variation) {
+		if (type_variation == StringName()) {
+			ThemeDB::get_singleton()->get_native_type_dependencies(type_name, r_result);
+			return;
+		}
 		// We need one theme that can give us a valid dependency chain. It must be complete
 		// (i.e. variations can depend on other variations, but only within the same theme,
 		// and eventually the chain must lead to native types).
@@ -225,7 +229,92 @@ void ThemeOwner::get_theme_type_dependencies(const Node *p_for_node, const Strin
 	ThemeDB::get_singleton()->get_native_type_dependencies(p_theme_type, r_result);
 }
 
-Variant ThemeOwner::get_theme_item_in_types(Theme::DataType p_data_type, const StringName &p_name, const Vector<StringName> &p_theme_types) {
+namespace {
+
+struct ThemeLookupKey {
+	StringName class_name;
+	StringName variation;
+	StringName type;
+	StringName item;
+	Theme::DataType data_type;
+
+	bool operator==(const ThemeLookupKey &p_other) const {
+		return class_name == p_other.class_name && variation == p_other.variation && type == p_other.type &&
+				item == p_other.item && data_type == p_other.data_type;
+	}
+
+	static uint32_t hash(const ThemeLookupKey &p_key) {
+		uint32_t hash = hash_murmur3_one_32(p_key.class_name.hash());
+		hash = hash_murmur3_one_32(p_key.variation.hash(), hash);
+		hash = hash_murmur3_one_32(p_key.type.hash(), hash);
+		hash = hash_murmur3_one_32(p_key.item.hash(), hash);
+		return hash_murmur3_one_32(p_key.data_type, hash);
+	}
+};
+
+struct ThemeLookupResult {
+	Variant value;
+	bool found;
+};
+
+// Controls with the same type and variation do the same lookup when a context
+// refreshes. Keep these results only while the synchronous notification runs.
+struct ThemeLookupBatch {
+	ThemeContext *context;
+	ThemeLookupBatch *previous;
+	HashMap<ThemeLookupKey, ThemeLookupResult, ThemeLookupKey> items;
+};
+
+thread_local ThemeLookupBatch *active_theme_lookup_batch = nullptr;
+
+} // namespace
+
+void ThemeOwner::notify_theme_context_changed(ThemeContext *p_context) {
+	for (ThemeLookupBatch *batch = active_theme_lookup_batch; batch; batch = batch->previous) {
+		if (batch->context == p_context) {
+			batch->items.clear();
+		}
+	}
+
+	ThemeLookupBatch batch{ p_context, active_theme_lookup_batch, {} };
+	active_theme_lookup_batch = &batch;
+	p_context->emit_signal(CoreStringName(changed));
+	active_theme_lookup_batch = batch.previous;
+}
+
+Variant ThemeOwner::get_theme_item(Theme::DataType p_data_type, const StringName &p_name, const StringName &p_theme_type) {
+	ThemeLookupBatch *batch = active_theme_lookup_batch;
+	if (!batch || owner_node || batch->context != _get_active_owner_context()) {
+		Vector<StringName> types;
+		get_theme_type_dependencies(holder, p_theme_type, types);
+		return _get_theme_item_in_types(p_data_type, p_name, types);
+	}
+
+	const StringName &class_name = holder->get_class_name();
+	Control *control = Object::cast_to<Control>(holder);
+	const StringName variation = control ? control->get_theme_type_variation() : Object::cast_to<Window>(holder)->get_theme_type_variation();
+	const bool use_class = p_theme_type == StringName() || p_theme_type == class_name || p_theme_type == variation;
+	const ThemeLookupKey key{
+		use_class ? class_name : StringName(), use_class ? variation : StringName(),
+		use_class ? StringName() : p_theme_type, p_name, p_data_type,
+	};
+
+	if (const ThemeLookupResult *cached = batch->items.getptr(key)) {
+		if (cached->found) {
+			return cached->value;
+		}
+		return batch->context->get_fallback_theme()->get_theme_item(p_data_type, p_name, StringName());
+	}
+
+	Vector<StringName> types;
+	get_theme_type_dependencies(holder, p_theme_type, types);
+	bool found = false;
+	const Variant value = _get_theme_item_in_types(p_data_type, p_name, types, &found);
+	batch->items.insert(key, { found ? value : Variant(), found });
+	return value;
+}
+
+Variant ThemeOwner::_get_theme_item_in_types(Theme::DataType p_data_type, const StringName &p_name, const Vector<StringName> &p_theme_types, bool *r_found) {
 	ERR_FAIL_COND_V_MSG(p_theme_types.is_empty(), Variant(), "At least one theme type must be specified.");
 
 	// First, look through each control or window node in the branch, until no valid parent can be found.
@@ -233,12 +322,15 @@ Variant ThemeOwner::get_theme_item_in_types(Theme::DataType p_data_type, const S
 	Node *current_owner = owner_node;
 
 	while (current_owner) {
-		// For each theme resource check the theme types provided and see if p_name exists with any of them.
-		for (const StringName &E : p_theme_types) {
-			Ref<Theme> owner_theme = _get_owner_node_theme(current_owner);
-
-			if (owner_theme.is_valid() && owner_theme->has_theme_item(p_data_type, p_name, E)) {
-				return owner_theme->get_theme_item(p_data_type, p_name, E);
+		const Ref<Theme> owner_theme = _get_owner_node_theme(current_owner);
+		if (owner_theme.is_valid()) {
+			for (const StringName &E : p_theme_types) {
+				if (owner_theme->has_theme_item(p_data_type, p_name, E)) {
+					if (r_found) {
+						*r_found = true;
+					}
+					return owner_theme->get_theme_item(p_data_type, p_name, E);
+				}
 			}
 		}
 
@@ -251,6 +343,9 @@ Variant ThemeOwner::get_theme_item_in_types(Theme::DataType p_data_type, const S
 		if (theme.is_valid()) {
 			for (const StringName &E : p_theme_types) {
 				if (theme->has_theme_item(p_data_type, p_name, E)) {
+					if (r_found) {
+						*r_found = true;
+					}
 					return theme->get_theme_item(p_data_type, p_name, E);
 				}
 			}
@@ -269,12 +364,12 @@ bool ThemeOwner::has_theme_item_in_types(Theme::DataType p_data_type, const Stri
 	Node *current_owner = owner_node;
 
 	while (current_owner) {
-		// For each theme resource check the theme types provided and see if p_name exists with any of them.
-		for (const StringName &E : p_theme_types) {
-			Ref<Theme> owner_theme = _get_owner_node_theme(current_owner);
-
-			if (owner_theme.is_valid() && owner_theme->has_theme_item(p_data_type, p_name, E)) {
-				return true;
+		const Ref<Theme> owner_theme = _get_owner_node_theme(current_owner);
+		if (owner_theme.is_valid()) {
+			for (const StringName &E : p_theme_types) {
+				if (owner_theme->has_theme_item(p_data_type, p_name, E)) {
+					return true;
+				}
 			}
 		}
 

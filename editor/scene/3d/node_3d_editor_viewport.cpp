@@ -1078,7 +1078,7 @@ void Node3DEditorViewport::_vertex_snap_update_source(const Point2 &p_screen_pos
 		return;
 	}
 
-	float threshold = VERTEX_SNAP_THRESHOLD * EDSCALE;
+	const float threshold = VERTEX_SNAP_THRESHOLD * EDSCALE;
 	Vector3 vw;
 	bool found = false;
 
@@ -1087,6 +1087,7 @@ void Node3DEditorViewport::_vertex_snap_update_source(const Point2 &p_screen_pos
 	} else {
 		bool use_collision = spatial_editor->is_vertex_snap_use_collision();
 		bool selection_has_snap_target = false;
+		float closest_selected_distance = MAX(threshold, float(surface->get_size().length()));
 		for (Node *E : selection) {
 			Node3D *sp = Object::cast_to<Node3D>(E);
 			if (!sp) {
@@ -1100,7 +1101,7 @@ void Node3DEditorViewport::_vertex_snap_update_source(const Point2 &p_screen_pos
 				descendants.resize(descendants.size() - 1);
 				if (_node_is_snap_source(node, use_collision)) {
 					selection_has_snap_target = true;
-					if (_find_closest_vertex_on_node(p_screen_pos, node, threshold, vw)) {
+					if (_find_closest_vertex_on_node(p_screen_pos, node, closest_selected_distance, vw)) {
 						found = true;
 					}
 				}
@@ -2110,6 +2111,7 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 			vertex_snap_mode = false;
 			vertex_snap_keycode = Key::NONE;
 			set_message("");
+			surface->accept_event();
 			return;
 		}
 	}
@@ -4103,6 +4105,9 @@ void Node3DEditorViewport::_draw() {
 				return;
 			}
 			const Ref<Texture2D> icon = get_editor_theme_icon(p_icon);
+			if (icon.is_null()) {
+				return;
+			}
 			const Vector2 screen_pos = camera->unproject_position(p_vertex);
 			const float opacity = _is_vertex_occluded(p_vertex, screen_pos) ? 0.3f : 1.0f;
 			surface->draw_texture(icon, screen_pos - icon->get_size() * 0.5f, Color(1, 1, 1, opacity));

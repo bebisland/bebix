@@ -2717,9 +2717,7 @@ Ref<Texture2D> Window::get_theme_icon(const StringName &p_name, const StringName
 		return theme_icon_cache[p_theme_type][p_name];
 	}
 
-	Vector<StringName> theme_types;
-	theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	Ref<Texture2D> icon = theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_ICON, p_name, theme_types);
+	Ref<Texture2D> icon = theme_owner->get_theme_item(Theme::DATA_TYPE_ICON, p_name, p_theme_type);
 	theme_icon_cache[p_theme_type][p_name] = icon;
 	return icon;
 }
@@ -2741,9 +2739,7 @@ Ref<StyleBox> Window::get_theme_stylebox(const StringName &p_name, const StringN
 		return theme_style_cache[p_theme_type][p_name];
 	}
 
-	Vector<StringName> theme_types;
-	theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	Ref<StyleBox> style = theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_STYLEBOX, p_name, theme_types);
+	Ref<StyleBox> style = theme_owner->get_theme_item(Theme::DATA_TYPE_STYLEBOX, p_name, p_theme_type);
 	theme_style_cache[p_theme_type][p_name] = style;
 	return style;
 }
@@ -2765,9 +2761,7 @@ Ref<Font> Window::get_theme_font(const StringName &p_name, const StringName &p_t
 		return theme_font_cache[p_theme_type][p_name];
 	}
 
-	Vector<StringName> theme_types;
-	theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	Ref<Font> font = theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_FONT, p_name, theme_types);
+	Ref<Font> font = theme_owner->get_theme_item(Theme::DATA_TYPE_FONT, p_name, p_theme_type);
 	theme_font_cache[p_theme_type][p_name] = font;
 	return font;
 }
@@ -2789,9 +2783,7 @@ int Window::get_theme_font_size(const StringName &p_name, const StringName &p_th
 		return theme_font_size_cache[p_theme_type][p_name];
 	}
 
-	Vector<StringName> theme_types;
-	theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	int font_size = theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_FONT_SIZE, p_name, theme_types);
+	int font_size = theme_owner->get_theme_item(Theme::DATA_TYPE_FONT_SIZE, p_name, p_theme_type);
 	theme_font_size_cache[p_theme_type][p_name] = font_size;
 	return font_size;
 }
@@ -2813,9 +2805,7 @@ Color Window::get_theme_color(const StringName &p_name, const StringName &p_them
 		return theme_color_cache[p_theme_type][p_name];
 	}
 
-	Vector<StringName> theme_types;
-	theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	Color color = theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_COLOR, p_name, theme_types);
+	Color color = theme_owner->get_theme_item(Theme::DATA_TYPE_COLOR, p_name, p_theme_type);
 	theme_color_cache[p_theme_type][p_name] = color;
 	return color;
 }
@@ -2837,9 +2827,7 @@ int Window::get_theme_constant(const StringName &p_name, const StringName &p_the
 		return theme_constant_cache[p_theme_type][p_name];
 	}
 
-	Vector<StringName> theme_types;
-	theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	int constant = theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_CONSTANT, p_name, theme_types);
+	int constant = theme_owner->get_theme_item(Theme::DATA_TYPE_CONSTANT, p_name, p_theme_type);
 	theme_constant_cache[p_theme_type][p_name] = constant;
 	return constant;
 }
@@ -2861,9 +2849,7 @@ Ref<AudioStream> Window::get_theme_sound(const StringName &p_name, const StringN
 		return theme_audio_cache[p_theme_type][p_name];
 	}
 
-	Vector<StringName> theme_types;
-	theme_owner->get_theme_type_dependencies(this, p_theme_type, theme_types);
-	Ref<AudioStream> audio = theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_SOUND, p_name, theme_types);
+	Ref<AudioStream> audio = theme_owner->get_theme_item(Theme::DATA_TYPE_SOUND, p_name, p_theme_type);
 	theme_audio_cache[p_theme_type][p_name] = audio;
 	return audio;
 }

@@ -762,7 +762,7 @@ Ref<StyleBoxLine> EditorThemeManager::make_line_stylebox(Color p_color, int p_th
 
 // Theme generation and population routines.
 
-Ref<EditorTheme> EditorThemeManager::_create_base_theme(const Ref<EditorTheme> &p_old_theme) {
+Ref<EditorTheme> EditorThemeManager::_create_base_theme() {
 	OS::get_singleton()->benchmark_begin_measure(get_benchmark_key(), "Create Base Theme");
 
 	Ref<EditorTheme> theme = memnew(EditorTheme);
@@ -1284,10 +1284,10 @@ void EditorThemeManager::_reset_dirty_flag() {
 
 // Public interface for theme generation.
 
-Ref<EditorTheme> EditorThemeManager::generate_theme(const Ref<EditorTheme> &p_old_theme) {
+Ref<EditorTheme> EditorThemeManager::generate_theme() {
 	OS::get_singleton()->benchmark_begin_measure(get_benchmark_key(), "Generate Theme");
 
-	Ref<EditorTheme> theme = _create_base_theme(p_old_theme);
+	Ref<EditorTheme> theme = _create_base_theme();
 
 	OS::get_singleton()->benchmark_begin_measure(get_benchmark_key(), "Merge Custom Theme");
 
