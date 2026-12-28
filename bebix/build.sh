@@ -64,7 +64,7 @@ show_build_panel() {
 # Keep progress below the header and save diagnostics until the build stops.
 render_progress() {
     local line done total percent filled width=28 bar empty task_count=0
-    local columns marker before after status kotlin_errors=0
+    local columns marker before after status kotlin_errors=0 omit_kotlin_continuation=0
     columns="$(tput cols 2>/dev/null || printf '100')"
     columns=$((columns > 1 ? columns - 1 : 99))
     local progress_re='^\[([0-9]+)/([0-9]+)\] (.+)$'
@@ -103,6 +103,7 @@ render_progress() {
             'scons: Reading SConscript files ...') printf '\r\033[2KConfiguring SCons' ;;
             '> Configure project '*) printf '\r\033[2K%.*s' "$columns" "Gradle [>---------------------------] ${line#> }" ;;
             '> Task '*)
+                omit_kotlin_continuation=0
                 task_count=$((task_count + 1))
                 marker=$((task_count % width))
                 printf -v before '%*s' "$marker" ''
@@ -118,13 +119,24 @@ render_progress() {
                 kotlin_errors=$((kotlin_errors + 1))
                 if (( kotlin_errors <= 10 )); then
                     printf '%s\n' "$line" >> "$build_diagnostics"
-                elif (( kotlin_errors == 11 )); then
-                    printf '%s\n' 'More Kotlin errors are available in the build log.' >> "$build_diagnostics"
+                else
+                    omit_kotlin_continuation=1
+                    if (( kotlin_errors == 11 )); then
+                        printf '%s\n' 'More Kotlin errors are available in the build log.' >> "$build_diagnostics"
+                    fi
                 fi
                 ;;
             'w: file://'*|'Note: Some input files use or override a deprecated API.'|'Note: Recompile with -Xlint:deprecation for details.'|'[Incubating] Problems report is available at:'*)
                 ;;
-            *) printf '%s\n' "$line" >> "$build_diagnostics" ;;
+            'FAILURE: '*)
+                omit_kotlin_continuation=0
+                printf '%s\n' "$line" >> "$build_diagnostics"
+                ;;
+            *)
+                if (( ! omit_kotlin_continuation )); then
+                    printf '%s\n' "$line" >> "$build_diagnostics"
+                fi
+                ;;
         esac
     done
 }
@@ -425,7 +437,8 @@ build_android_package() {
     local -x PATH="$JAVA_HOME/bin:$PATH"
     local details
     printf -v details 'Building Bebix: android-package\nParallel jobs: %s\nCompiler cache: Disabled\nBuild backend: Gradle' "$JOBS"
-    run_build android-package "$details" bash -c 'cd platform/android/java && exec ./gradlew --console=plain generateGodotTemplates' || return $?
+    # A reused Gradle daemon can retain an Android bootclasspath from a previous SDK.
+    run_build android-package "$details" bash -c 'cd platform/android/java && exec ./gradlew --no-daemon --console=plain generateGodotTemplates' || return $?
     if [[ ! -s bin/android_release.apk || ! -s bin/android_source.zip ]]; then
         finish_progress
         echo "Error: Gradle did not generate bin/android_release.apk and bin/android_source.zip." >&2
