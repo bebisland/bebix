@@ -2159,6 +2159,12 @@ void TextEdit::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_FOCUS_EXIT: {
+			column_selection_pending = false;
+			if (column_selection_dragging) {
+				column_selection_dragging = false;
+				dragging_selection = false;
+				click_select_held->stop();
+			}
 			if (caret_blink_enabled) {
 				caret_blink_timer->stop();
 			}
@@ -2578,6 +2584,20 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 					}
 				}
 
+				column_selection_pending = column_selection_enabled && selecting_enabled && multi_carets_enabled &&
+						mb->is_alt_pressed() && !mb->is_command_or_control_pressed() && line >= 0;
+				if (column_selection_pending) {
+					column_selection_anchor = mb->is_shift_pressed() ? Point2i(get_caret_column(), get_caret_line()) : pos;
+					column_selection_mouse_start = mpos;
+					column_selection_end = Point2i(-1, -1);
+					if (mb->is_shift_pressed()) {
+						_push_current_op();
+						_update_column_selection(pos);
+						accept_event();
+						return;
+					}
+				}
+
 				// Update caret.
 
 				int caret = carets.size() - 1;
@@ -2734,6 +2754,10 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 				}
 			}
 		} else {
+			if (mb->get_button_index() == MouseButton::LEFT) {
+				column_selection_pending = false;
+				column_selection_dragging = false;
+			}
 			if (has_ime_text()) {
 				// Ignore mouse up in IME input mode.
 				return;
@@ -3048,7 +3072,20 @@ void TextEdit::gui_input(const Ref<InputEvent> &p_gui_input) {
 	Ref<InputEventMouseMotion> mm = p_gui_input;
 
 	if (mm.is_valid() && event_device_id != InputEvent::DEVICE_ID_EMULATION) {
-		_on_drag_or_mouse_motion_event(mm->get_position(), mm->get_button_mask().has_flag(MouseButtonMask::LEFT));
+		const bool left_pressed = mm->get_button_mask().has_flag(MouseButtonMask::LEFT);
+		if (column_selection_pending && left_pressed) {
+			Point2i mouse_pos = mm->get_position();
+			if (is_layout_rtl()) {
+				mouse_pos.x = get_size().x - mouse_pos.x;
+			}
+			if (column_selection_dragging || mouse_pos.distance_squared_to(column_selection_mouse_start) >= 9) {
+				_update_column_selection(get_line_column_at_pos(mouse_pos));
+				accept_event();
+				return;
+			}
+			return;
+		}
+		_on_drag_or_mouse_motion_event(mm->get_position(), left_pressed);
 	}
 
 	if (draw_minimap && !dragging_selection) {
@@ -9279,7 +9316,16 @@ void TextEdit::_selection_changed(int p_caret) {
 void TextEdit::_click_selection_held() {
 	// Update the selection mode on a timer so it is updated when the view scrolls even if the mouse isn't moving.
 	if (!Input::get_singleton()->is_mouse_button_pressed(MouseButton::LEFT)) {
+		column_selection_pending = false;
+		if (column_selection_dragging) {
+			column_selection_dragging = false;
+			dragging_selection = false;
+		}
 		click_select_held->stop();
+		return;
+	}
+	if (column_selection_dragging) {
+		_update_column_selection(get_line_column_at_pos(get_local_mouse_pos()));
 		return;
 	}
 	switch (get_selection_mode()) {
@@ -9299,7 +9345,58 @@ void TextEdit::_click_selection_held() {
 	}
 }
 
+void TextEdit::set_column_selection_enabled(bool p_enabled) {
+	column_selection_enabled = p_enabled;
+	if (!p_enabled) {
+		column_selection_pending = false;
+		column_selection_dragging = false;
+	}
+}
+
+void TextEdit::_update_column_selection(const Point2i &p_end) {
+	if (p_end.y < 0) {
+		return;
+	}
+
+	if (!column_selection_dragging) {
+		column_selection_dragging = true;
+		dragging_selection = true;
+		selection_drag_attempt = false;
+		set_selection_mode(SelectionMode::SELECTION_MODE_NONE);
+		_reset_caret_blink_timer();
+		click_select_held->start();
+	}
+	if (p_end == column_selection_end) {
+		return;
+	}
+	column_selection_end = p_end;
+
+	begin_multicaret_edit();
+	remove_secondary_carets();
+	deselect();
+
+	// Keep the primary caret at the moving end so it follows the mouse when scrolling.
+	select(p_end.y, MIN(column_selection_anchor.x, text[p_end.y].length()), p_end.y, p_end.x, 0);
+	for (int line = MIN(column_selection_anchor.y, p_end.y); line <= MAX(column_selection_anchor.y, p_end.y); line++) {
+		if (line == p_end.y || _is_line_hidden(line)) {
+			continue;
+		}
+		const int length = text[line].length();
+		const int column = MIN(p_end.x, length);
+		const int caret = add_caret(line, column);
+		if (caret >= 0) {
+			select(line, MIN(column_selection_anchor.x, length), line, column, caret);
+		}
+	}
+	end_multicaret_edit();
+	adjust_viewport_to_caret(0);
+}
+
 void TextEdit::_selection_mode_update() {
+	if (column_selection_dragging) {
+		_update_column_selection(get_line_column_at_pos(get_local_mouse_pos()));
+		return;
+	}
 	switch (get_selection_mode()) {
 		case SelectionMode::SELECTION_MODE_POINTER: {
 			_update_selection_mode_pointer();

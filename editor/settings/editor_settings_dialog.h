@@ -61,6 +61,7 @@ class EditorSettingsDialog : public AcceptDialog {
 #endif // BEBIX
 	SectionedInspector *inspector = nullptr;
 	EditorEventSearchBar *shortcut_search_bar = nullptr;
+	bool shortcuts_dirty = true;
 
 	// Shortcuts
 	enum ShortcutButton {

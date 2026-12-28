@@ -73,7 +73,7 @@ float get_gizmo_handle_scale(const String &p_gizmo_handle_name, float p_gizmo_ha
 	return EDSCALE;
 }
 
-void editor_register_icons(const Ref<Theme> &p_theme, bool p_dark_theme, float p_icon_saturation, int p_thumb_size, float p_gizmo_handle_scale) {
+void editor_register_icons(const Ref<Theme> &p_theme, bool p_dark_theme, float p_icon_saturation, int p_thumb_size, float p_gizmo_handle_scale, const Ref<Theme> &p_previous_icons) {
 	// Before we register the icons, we adjust their colors and saturation.
 	// Most icons follow the standard rules for color conversion to follow the editor
 	// theme's polarity (dark/light). We also adjust the saturation for most icons,
@@ -134,78 +134,32 @@ void editor_register_icons(const Ref<Theme> &p_theme, bool p_dark_theme, float p
 	accent_color_icons.insert("PlayOverlay");
 	accent_color_icons.insert("Verified");
 
-	// Generate icons.
-	{
-		for (int i = 0; i < editor_icons_count; i++) {
-			const String &editor_icon_name = editor_icons_names[i];
-			Ref<DPITexture> icon;
-			if (accent_color_icons.has(editor_icon_name)) {
-				icon = editor_generate_icon(i, get_gizmo_handle_scale(editor_icon_name, p_gizmo_handle_scale), 1.0, accent_color_map);
-			} else {
-				float saturation = p_icon_saturation;
-				if (saturation_exceptions.has(editor_icon_name)) {
-					saturation = 1.0;
-				}
-
-				if (conversion_exceptions.has(editor_icon_name)) {
-					icon = editor_generate_icon(i, get_gizmo_handle_scale(editor_icon_name, p_gizmo_handle_scale), saturation);
-				} else {
-					icon = editor_generate_icon(i, get_gizmo_handle_scale(editor_icon_name, p_gizmo_handle_scale), saturation, color_conversion_map);
-				}
-			}
-
-			p_theme->set_icon(editor_icon_name, EditorStringName(EditorIcons), icon);
+	const auto register_icon = [&](int p_index, float p_scale) {
+		const StringName name = editor_icons_names[p_index];
+		if (accent_color_icons.has(name)) {
+			p_theme->set_icon(name, EditorStringName(EditorIcons), editor_generate_icon(p_index, p_scale, 1.0, accent_color_map));
+		} else if (p_previous_icons.is_valid()) {
+			p_theme->set_icon(name, EditorStringName(EditorIcons), p_previous_icons->get_icon(name, EditorStringName(EditorIcons)));
+		} else {
+			const float saturation = saturation_exceptions.has(name) ? 1.0f : p_icon_saturation;
+			const Dictionary colors = conversion_exceptions.has(name) ? Dictionary() : color_conversion_map;
+			p_theme->set_icon(name, EditorStringName(EditorIcons), editor_generate_icon(p_index, p_scale, saturation, colors));
 		}
+	};
+
+	// Thumbnail icons reuse the same recipes at their configured scale.
+	const bool use_large_thumbnails = p_thumb_size >= 64;
+	const int thumbnail_count = use_large_thumbnails ? editor_bg_thumbs_count : editor_md_thumbs_count;
+	const int *thumbnail_indices = use_large_thumbnails ? editor_bg_thumbs_indices : editor_md_thumbs_indices;
+	const float thumbnail_scale = float(p_thumb_size) / (use_large_thumbnails ? 64.0f : 32.0f) * EDSCALE;
+	HashSet<int> thumbnails;
+	for (int i = 0; i < thumbnail_count; i++) {
+		thumbnails.insert(thumbnail_indices[i]);
 	}
 
-	// Generate thumbnail icons with the given thumbnail size.
-	// See editor\icons\editor_icons_builders.py for the code that determines which icons are thumbnails.
-	if (p_thumb_size >= 64) {
-		const float scale = (float)p_thumb_size / 64.0 * EDSCALE;
-		for (int i = 0; i < editor_bg_thumbs_count; i++) {
-			const int index = editor_bg_thumbs_indices[i];
-			Ref<DPITexture> icon;
-
-			if (accent_color_icons.has(editor_icons_names[index])) {
-				icon = editor_generate_icon(index, scale, 1.0, accent_color_map);
-			} else {
-				float saturation = p_icon_saturation;
-				if (saturation_exceptions.has(editor_icons_names[index])) {
-					saturation = 1.0;
-				}
-
-				if (conversion_exceptions.has(editor_icons_names[index])) {
-					icon = editor_generate_icon(index, scale, saturation);
-				} else {
-					icon = editor_generate_icon(index, scale, saturation, color_conversion_map);
-				}
-			}
-
-			p_theme->set_icon(editor_icons_names[index], EditorStringName(EditorIcons), icon);
-		}
-	} else {
-		const float scale = (float)p_thumb_size / 32.0 * EDSCALE;
-		for (int i = 0; i < editor_md_thumbs_count; i++) {
-			const int index = editor_md_thumbs_indices[i];
-			Ref<DPITexture> icon;
-
-			if (accent_color_icons.has(editor_icons_names[index])) {
-				icon = editor_generate_icon(index, scale, 1.0, accent_color_map);
-			} else {
-				float saturation = p_icon_saturation;
-				if (saturation_exceptions.has(editor_icons_names[index])) {
-					saturation = 1.0;
-				}
-
-				if (conversion_exceptions.has(editor_icons_names[index])) {
-					icon = editor_generate_icon(index, scale, saturation);
-				} else {
-					icon = editor_generate_icon(index, scale, saturation, color_conversion_map);
-				}
-			}
-
-			p_theme->set_icon(editor_icons_names[index], EditorStringName(EditorIcons), icon);
-		}
+	for (int i = 0; i < editor_icons_count; i++) {
+		const float scale = thumbnails.has(i) ? thumbnail_scale : get_gizmo_handle_scale(editor_icons_names[i], p_gizmo_handle_scale);
+		register_icon(i, scale);
 	}
 }
 

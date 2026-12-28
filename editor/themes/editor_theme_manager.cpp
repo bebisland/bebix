@@ -613,6 +613,14 @@ static void _apply_external_palette(const Ref<EditorTheme> &p_theme, const Dicti
 	color("PopupMenu", "font_hover_color", "on_primary_container");
 }
 
+// Keep generated assets separate from custom theme overrides. The latter may replace
+// fonts and icons in the final theme and must never become the next theme's defaults.
+static Ref<Theme> editor_generated_fonts;
+static uint32_t editor_generated_fonts_hash = 0;
+static Ref<Theme> editor_generated_icons;
+static uint32_t editor_generated_icons_hash = 0;
+static uint32_t editor_neutral_icons_hash = 0;
+
 // Theme configuration.
 
 uint32_t EditorThemeManager::ThemeConfiguration::hash() {
@@ -657,21 +665,47 @@ uint32_t EditorThemeManager::ThemeConfiguration::hash() {
 
 uint32_t EditorThemeManager::ThemeConfiguration::hash_fonts() {
 	uint32_t hash = hash_murmur3_one_float(EDSCALE);
-
-	// TODO: Implement the hash based on what editor_register_fonts() uses.
-
+	for (const char *setting : {
+				 "interface/editor/fonts/font_antialiasing",
+				 "interface/editor/fonts/font_hinting",
+				 "interface/editor/fonts/font_subpixel_positioning",
+				 "interface/editor/fonts/font_disable_embedded_bitmaps",
+				 "interface/editor/fonts/font_allow_msdf",
+				 "interface/editor/fonts/main_font_size",
+				 "interface/editor/fonts/main_font_custom_opentype_features",
+				 "interface/editor/fonts/code_font_contextual_ligatures",
+				 "interface/editor/fonts/code_font_custom_opentype_features",
+				 "interface/editor/fonts/code_font_custom_variations",
+				 "interface/editor/fonts/code_font_size",
+				 "text_editor/help/help_font_size",
+				 "text_editor/help/help_title_font_size",
+				 "text_editor/help/help_source_font_size",
+				 "run/output/font_size",
+		 }) {
+		const Variant value = EDITOR_GET(setting);
+		hash = hash_murmur3_one_32(value.hash(), hash);
+	}
+	for (const char *setting : { "interface/editor/fonts/main_font", "interface/editor/fonts/main_font_bold", "interface/editor/fonts/code_font" }) {
+		const String path = EDITOR_GET(setting);
+		hash = hash_murmur3_one_32(path.hash(), hash);
+		if (!path.is_empty() && FileAccess::exists(path)) {
+			hash = hash_murmur3_one_64(FileAccess::get_modified_time(path), hash);
+		}
+	}
 	return hash;
 }
 
-uint32_t EditorThemeManager::ThemeConfiguration::hash_icons() {
+uint32_t EditorThemeManager::ThemeConfiguration::hash_icons(bool p_include_accent) {
 	uint32_t hash = hash_murmur3_one_float(EDSCALE);
 
-	hash = hash_murmur3_one_32(accent_color.to_rgba32(), hash);
+	if (p_include_accent) {
+		hash = hash_murmur3_one_32(accent_color.to_rgba32(), hash);
+	}
+	hash = hash_murmur3_one_32(style.hash(), hash);
 	hash = hash_murmur3_one_float(icon_saturation, hash);
-
 	hash = hash_murmur3_one_32(thumb_size, hash);
 	hash = hash_murmur3_one_float(gizmo_handle_scale, hash);
-
+	hash = hash_murmur3_one_32((int)dark_theme, hash);
 	hash = hash_murmur3_one_32((int)dark_icon_and_font, hash);
 
 	return hash;
@@ -755,41 +789,30 @@ Ref<EditorTheme> EditorThemeManager::_create_base_theme(const Ref<EditorTheme> &
 		ThemeClassic::populate_shared_styles(theme, config);
 	}
 
-	// Register icons.
-	{
-		OS::get_singleton()->benchmark_begin_measure(get_benchmark_key(), "Register Icons");
-
-		// External functions, see editor_icons.cpp.
-		editor_configure_icons(config.dark_icon_and_font);
-
-		// If settings are comparable to the old theme, then just copy existing icons over.
-		// Otherwise, regenerate them.
-		bool keep_old_icons = (p_old_theme.is_valid() && theme->get_generated_icons_hash() == p_old_theme->get_generated_icons_hash());
-		if (keep_old_icons) {
-			print_verbose("EditorTheme: Can keep old icons, copying.");
-			editor_copy_icons(theme, p_old_theme);
-		} else {
-			print_verbose("EditorTheme: Generating new icons.");
-			editor_register_icons(theme, config.dark_icon_and_font, config.icon_saturation, config.thumb_size, config.gizmo_handle_scale);
+	OS::get_singleton()->benchmark_begin_measure(get_benchmark_key(), "Register Icons");
+	editor_configure_icons(config.dark_icon_and_font);
+	const uint32_t neutral_icons_hash = config.hash_icons(false);
+	if (editor_generated_icons.is_null() || editor_generated_icons_hash != theme->get_generated_icons_hash()) {
+		const Ref<Theme> previous_icons = editor_neutral_icons_hash == neutral_icons_hash ? editor_generated_icons : Ref<Theme>();
+		editor_generated_icons.instantiate();
+		for (const StringName &color : { SNAME("accent_color"), SNAME("error_color"), SNAME("success_color"), SNAME("warning_color") }) {
+			editor_generated_icons->set_color(color, EditorStringName(Editor), theme->get_color(color, EditorStringName(Editor)));
 		}
-
-		OS::get_singleton()->benchmark_end_measure(get_benchmark_key(), "Register Icons");
+		editor_register_icons(editor_generated_icons, config.dark_icon_and_font, config.icon_saturation, config.thumb_size, config.gizmo_handle_scale, previous_icons);
+		editor_generated_icons_hash = theme->get_generated_icons_hash();
+		editor_neutral_icons_hash = neutral_icons_hash;
 	}
+	editor_copy_icons(theme, editor_generated_icons);
+	OS::get_singleton()->benchmark_end_measure(get_benchmark_key(), "Register Icons");
 
-	// Register fonts.
-	{
-		OS::get_singleton()->benchmark_begin_measure(get_benchmark_key(), "Register Fonts");
-
-		// TODO: Check if existing font definitions from the old theme are usable and copy them.
-
-		// External function, see editor_fonts.cpp.
-		print_verbose("EditorTheme: Generating new fonts.");
-		editor_register_fonts(theme);
-
-		OS::get_singleton()->benchmark_end_measure(get_benchmark_key(), "Register Fonts");
+	OS::get_singleton()->benchmark_begin_measure(get_benchmark_key(), "Register Fonts");
+	if (editor_generated_fonts.is_null() || editor_generated_fonts_hash != theme->get_generated_fonts_hash()) {
+		editor_generated_fonts.instantiate();
+		editor_register_fonts(editor_generated_fonts);
+		editor_generated_fonts_hash = theme->get_generated_fonts_hash();
 	}
-
-	// TODO: Check if existing style definitions from the old theme are usable and copy them.
+	theme->merge_with(editor_generated_fonts);
+	OS::get_singleton()->benchmark_end_measure(get_benchmark_key(), "Register Fonts");
 
 	print_verbose("EditorTheme: Generating new styles.");
 
@@ -1365,6 +1388,8 @@ void EditorThemeManager::initialize() {
 }
 
 void EditorThemeManager::finalize() {
+	editor_generated_icons.unref();
+	editor_generated_fonts.unref();
 	EditorColorMap::finish();
 	EditorTheme::finalize();
 }

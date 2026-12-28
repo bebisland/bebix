@@ -69,7 +69,10 @@ void EditorSettingsDialog::ok_pressed() {
 }
 
 void EditorSettingsDialog::_settings_changed() {
-	timer->start();
+	EditorSettings *settings = EditorSettings::get_singleton();
+	const bool theme_change = settings->check_changed_settings_in_group("interface/theme/") ||
+			settings->check_changed_settings_in_group("interface/editor/fonts/");
+	timer->start(theme_change ? 0.12 : 1.5);
 }
 
 void EditorSettingsDialog::_settings_property_edited() {
@@ -229,7 +232,7 @@ void EditorSettingsDialog::popup_edit_settings() {
 	inspector->edit(EditorSettings::get_singleton());
 	inspector->get_inspector()->update_tree();
 
-	_update_shortcuts();
+	shortcuts_dirty = true;
 	set_process_shortcut_input(true);
 
 	// Restore valid window bounds or pop up at default size.
@@ -593,6 +596,12 @@ bool EditorSettingsDialog::_should_display_shortcut(const String &p_path, const 
 }
 
 void EditorSettingsDialog::_update_shortcuts() {
+	if (!is_visible() || !tab_shortcuts || tabs->get_current_tab_control() != tab_shortcuts) {
+		shortcuts_dirty = true;
+		return;
+	}
+	shortcuts_dirty = false;
+
 	// Before clearing the tree, take note of which categories are collapsed so that this state can be maintained when the tree is repopulated.
 	HashMap<String, bool> collapsed;
 
@@ -646,22 +655,23 @@ void EditorSettingsDialog::_update_shortcuts() {
 	common_section->set_custom_bg_color(1, get_theme_color(SNAME("prop_subsection"), EditorStringName(Editor)));
 
 	// Get the action map for the editor, and add each item to the "Common" section.
+	const auto &builtin_actions = InputMap::get_singleton()->get_builtins_with_feature_overrides_applied();
 	for (const KeyValue<StringName, InputMap::Action> &E : InputMap::get_singleton()->get_action_map()) {
 		const String &action_name = E.key;
 		const InputMap::Action &action = E.value;
 
 		// Skip non-builtin actions.
-		if (!InputMap::get_singleton()->get_builtins_with_feature_overrides_applied().has(action_name)) {
+		const List<Ref<InputEvent>> *all_default_events = builtin_actions.getptr(action_name);
+		if (!all_default_events) {
 			continue;
 		}
 
-		const List<Ref<InputEvent>> &all_default_events = InputMap::get_singleton()->get_builtins_with_feature_overrides_applied().find(action_name)->value;
 		Array action_events = _event_list_to_array_helper(action.inputs);
 		if (!_should_display_shortcut(action_name, action_events)) {
 			continue;
 		}
 
-		Array default_events = _event_list_to_array_helper(all_default_events);
+		Array default_events = _event_list_to_array_helper(*all_default_events);
 		bool same_as_defaults = Shortcut::is_event_array_equal(default_events, action_events);
 		bool collapse = !collapsed.has(action_name) || (collapsed.has(action_name) && collapsed[action_name]);
 
@@ -966,6 +976,9 @@ void EditorSettingsDialog::_focus_current_search_box() {
 	if (tab == tab_general) {
 		current_search_box = search_box;
 	} else if (tab == tab_shortcuts) {
+		if (shortcuts_dirty) {
+			_update_shortcuts();
+		}
 		current_search_box = shortcut_search_bar->get_name_search_box();
 	}
 

@@ -530,6 +530,12 @@ private:
 
 	bool selection_drag_attempt = false;
 	bool dragging_selection = false;
+	bool column_selection_enabled = false;
+	bool column_selection_pending = false;
+	bool column_selection_dragging = false;
+	Point2i column_selection_anchor;
+	Point2i column_selection_mouse_start;
+	Point2i column_selection_end = Point2i(-1, -1);
 	int drag_and_drop_origin_caret_index = -1;
 	int drag_caret_index = -1;
 
@@ -571,6 +577,7 @@ private:
 	void _click_selection_held();
 
 	void _selection_mode_update();
+	void _update_column_selection(const Point2i &p_end);
 
 	void _update_selection_mode_pointer(bool p_initial = false);
 	void _update_selection_mode_word(bool p_initial = false);
@@ -1115,6 +1122,7 @@ public:
 	String get_word_under_caret(int p_caret = -1) const;
 
 	/* Selection. */
+	void set_column_selection_enabled(bool p_enabled);
 	void set_selecting_enabled(bool p_enabled);
 	bool is_selecting_enabled() const;
 

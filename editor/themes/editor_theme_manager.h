@@ -202,7 +202,7 @@ public:
 
 		uint32_t hash();
 		uint32_t hash_fonts();
-		uint32_t hash_icons();
+		uint32_t hash_icons(bool p_include_accent = true);
 	};
 
 	enum RelationshipLinesMode {

@@ -994,18 +994,17 @@ bool Node3DEditorViewport::_find_closest_vertex_in_scene(const Point2 &p_screen_
 }
 
 void Node3DEditorViewport::_vertex_snap_commit() {
-	for (const KeyValue<ObjectID, Vector3> &E : vertex_snap_original_positions) {
-		Node3D *node = ObjectDB::get_instance<Node3D>(E.key);
-		if (node) {
-			vertex_snap_source += node->get_global_position() - E.value;
-			break;
+	HashMap<ObjectID, Vector3> moving_nodes;
+	for (const KeyValue<ObjectID, Vector3> &entry : vertex_snap_original_positions) {
+		const Node3D *node = ObjectDB::get_instance<Node3D>(entry.key);
+		if (node && !node->get_global_position().is_equal_approx(entry.value)) {
+			if (moving_nodes.is_empty()) {
+				vertex_snap_source += node->get_global_position() - entry.value;
+			}
+			moving_nodes.insert(entry.key, entry.value);
 		}
 	}
 
-	HashMap<ObjectID, Vector3> original_positions;
-	for (const KeyValue<ObjectID, Vector3> &E : vertex_snap_original_positions) {
-		original_positions[E.key] = E.value;
-	}
 	vertex_snap_dragging = false;
 	vertex_snap_has_target = false;
 	vertex_snap_original_positions.clear();
@@ -1015,16 +1014,17 @@ void Node3DEditorViewport::_vertex_snap_commit() {
 	}
 	surface->queue_redraw();
 
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Vertex Snap"));
-	for (const KeyValue<ObjectID, Vector3> &E : original_positions) {
-		Node3D *node = ObjectDB::get_instance<Node3D>(E.key);
-		if (node) {
-			undo_redo->add_do_method(node, "set_global_position", node->get_global_position());
-			undo_redo->add_undo_method(node, "set_global_position", E.value);
+	if (!moving_nodes.is_empty()) {
+		EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+		undo_redo->create_action(TTR("Vertex Snap"));
+		for (const KeyValue<ObjectID, Vector3> &entry : moving_nodes) {
+			if (Node3D *node = ObjectDB::get_instance<Node3D>(entry.key)) {
+				undo_redo->add_do_method(node, "set_global_position", node->get_global_position());
+				undo_redo->add_undo_method(node, "set_global_position", entry.value);
+			}
 		}
+		undo_redo->commit_action(false);
 	}
-	undo_redo->commit_action(false);
 	_reset_follow_mode_count();
 }
 
@@ -1920,6 +1920,15 @@ void Node3DEditorViewport::_surface_focus_enter() {
 
 void Node3DEditorViewport::_surface_focus_exit() {
 	view_display_menu->set_disable_shortcuts(true);
+	if (vertex_snap_dragging) {
+		_vertex_snap_cancel();
+	} else if (vertex_snap_mode) {
+		vertex_snap_mode = false;
+		vertex_snap_keycode = Key::NONE;
+		vertex_snap_has_source = false;
+		set_message("");
+		surface->queue_redraw();
+	}
 }
 
 bool Node3DEditorViewport::_is_node_locked(const Node *p_node) const {
@@ -2064,24 +2073,33 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 	}
 
 	if (k.is_valid()) {
+		const Key keycode = k->get_physical_keycode() != Key::NONE ? k->get_physical_keycode() : k->get_keycode();
 		Ref<InputEventKey> k_no_shift = k->duplicate();
 		k_no_shift->set_shift_pressed(false);
-		if (!vertex_snap_mode && !vertex_snap_dragging && k->is_pressed() && _edit.mode == TRANSFORM_NONE && ED_IS_SHORTCUT("spatial_editor/vertex_snap", k_no_shift)) {
+		if (!vertex_snap_mode && !vertex_snap_dragging && k->is_pressed() && !k->is_echo() && _edit.mode == TRANSFORM_NONE && ED_IS_SHORTCUT("spatial_editor/vertex_snap", k_no_shift)) {
 			vertex_snap_mode = true;
-			vertex_snap_keycode = k->get_physical_keycode() != Key::NONE ? k->get_physical_keycode() : k->get_keycode();
+			vertex_snap_keycode = keycode;
 			_disable_follow_mode();
 			set_message(TTR("Vertex Snap"));
-			_vertex_snap_update_source(_edit.mouse_pos);
+			_vertex_snap_update_source(surface->get_local_mouse_position());
 			surface->queue_redraw();
-		} else if (vertex_snap_mode && !k->is_pressed() && k->get_physical_keycode() == vertex_snap_keycode) {
-			vertex_snap_mode = false;
-			vertex_snap_keycode = Key::NONE;
-			if (!vertex_snap_dragging) {
-				vertex_snap_has_source = false;
-				vertex_snap_has_target = false;
-				set_message("");
-				surface->queue_redraw();
+			surface->accept_event();
+			return;
+		} else if (vertex_snap_mode && keycode == vertex_snap_keycode) {
+			if (!k->is_pressed()) {
+				vertex_snap_mode = false;
+				vertex_snap_keycode = Key::NONE;
+				if (vertex_snap_dragging) {
+					_vertex_snap_commit();
+				} else {
+					vertex_snap_has_source = false;
+					vertex_snap_has_target = false;
+					set_message("");
+					surface->queue_redraw();
+				}
 			}
+			surface->accept_event();
+			return;
 		} else if ((vertex_snap_mode || vertex_snap_dragging) && k->is_pressed() && k->get_keycode() == Key::ESCAPE) {
 			if (vertex_snap_dragging) {
 				_vertex_snap_cancel();
@@ -4080,9 +4098,15 @@ void Node3DEditorViewport::_draw() {
 	}
 
 	if ((vertex_snap_mode || vertex_snap_dragging) && vertex_snap_has_source) {
-		const float circle_radius = 6.0f * EDSCALE;
-		const float outline_width = 2.0f * EDSCALE;
-		const float occluded_alpha = 0.30f;
+		const auto draw_vertex_handle = [&](const Vector3 &p_vertex, const StringName &p_icon) {
+			if (camera->is_position_behind(p_vertex)) {
+				return;
+			}
+			const Ref<Texture2D> icon = get_editor_theme_icon(p_icon);
+			const Vector2 screen_pos = camera->unproject_position(p_vertex);
+			const float opacity = _is_vertex_occluded(p_vertex, screen_pos) ? 0.3f : 1.0f;
+			surface->draw_texture(icon, screen_pos - icon->get_size() * 0.5f, Color(1, 1, 1, opacity));
+		};
 
 		Vector3 source_display = vertex_snap_source;
 		if (vertex_snap_dragging) {
@@ -4095,20 +4119,10 @@ void Node3DEditorViewport::_draw() {
 			}
 		}
 
-		if (!camera->is_position_behind(source_display)) {
-			Vector2 screen_pos = camera->unproject_position(source_display);
-			bool occluded = _is_vertex_occluded(source_display, screen_pos);
-			float alpha = occluded ? occluded_alpha : 1.0f;
-			surface->draw_circle(screen_pos, circle_radius + outline_width, Color(0, 0, 0, 0.6 * alpha), true, -1.0, true);
-			surface->draw_circle(screen_pos, circle_radius, Color(1, 1, 0, alpha), true, -1.0, true);
-		}
-
-		if (vertex_snap_dragging && vertex_snap_has_target && !camera->is_position_behind(vertex_snap_target)) {
-			Vector2 screen_pos = camera->unproject_position(vertex_snap_target);
-			bool occluded = _is_vertex_occluded(vertex_snap_target, screen_pos);
-			float alpha = occluded ? occluded_alpha : 1.0f;
-			surface->draw_circle(screen_pos, circle_radius + outline_width, Color(0, 0, 0, 0.6 * alpha), true, -1.0, true);
-			surface->draw_circle(screen_pos, circle_radius, Color(0, 1, 0, alpha), true, -1.0, true);
+		if (vertex_snap_dragging && vertex_snap_has_target) {
+			draw_vertex_handle(vertex_snap_target, SNAME("EditorHandleAdd"));
+		} else {
+			draw_vertex_handle(source_display, SNAME("Editor3DHandle"));
 		}
 	}
 
