@@ -103,20 +103,35 @@ void EditorSceneFormatImporterBlend::get_extensions(List<String> *r_extensions) 
 	r_extensions->push_back("blend");
 }
 
-Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_t p_flags,
-		const HashMap<StringName, Variant> &p_options,
-		List<String> *r_missing_deps, Error *r_err) {
-	String blender_path = EDITOR_GET("filesystem/import/blender/blender_path");
+class EditorSceneFormatImporterBlend::Conversion : public EditorSceneFormatImporter::Preparation {
+	Ref<BlenderImportSession> session = EditorImportBlendRunner::get_singleton()->acquire_session();
 
-	ERR_FAIL_COND_V_MSG(blender_path.is_empty(), nullptr, "Blender path is empty, check your Editor Settings.");
-	ERR_FAIL_COND_V_MSG(!FileAccess::exists(blender_path), nullptr, vformat("Invalid Blender path: %s, check your Editor Settings.", blender_path));
+public:
+	Error run(const String &p_path, HashMap<StringName, Variant> &p_options) override;
+	void cancel() override {
+		if (session.is_valid()) {
+			session->cancel();
+		}
+	}
+};
 
-	if (blender_major_version == -1 || blender_minor_version == -1 || last_tested_blender_path != blender_path) {
+Ref<EditorSceneFormatImporter::Preparation> EditorSceneFormatImporterBlend::create_preparation() {
+	return Ref<Preparation>(memnew(Conversion));
+}
+
+Error EditorSceneFormatImporterBlend::Conversion::run(const String &p_path, HashMap<StringName, Variant> &p_options) {
+	ERR_FAIL_COND_V(session.is_null(), ERR_BUSY);
+	const String &blender_path = session->blender_path;
+	ERR_FAIL_COND_V_MSG(blender_path.is_empty(), ERR_UNCONFIGURED, "Blender path is empty, check your Editor Settings.");
+	ERR_FAIL_COND_V_MSG(!FileAccess::exists(blender_path), ERR_FILE_NOT_FOUND, vformat("Invalid Blender path: %s, check your Editor Settings.", blender_path));
+
+	int &blender_major_version = session->blender_major_version;
+	int &blender_minor_version = session->blender_minor_version;
+	if (blender_major_version == -1 || blender_minor_version == -1) {
 		String error;
 		if (!_get_blender_version(blender_path, blender_major_version, blender_minor_version, &error)) {
-			ERR_FAIL_V_MSG(nullptr, error);
+			ERR_FAIL_V_MSG(ERR_UNCONFIGURED, error);
 		}
-		last_tested_blender_path = blender_path;
 	}
 
 	// Get global paths for source and sink.
@@ -322,16 +337,31 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 	request_options["path"] = source_global;
 	request_options["gltf_options"] = parameters_map;
 
-	// Run Blender and export glTF.
-	Error err = EditorImportBlendRunner::get_singleton()->do_import(request_options);
-	if (err != OK) {
-		if (r_err) {
-			*r_err = ERR_SCRIPT_FAILED;
-		}
-		return nullptr;
-	}
+	RETURN_IF_ERROR(session->do_import(request_options));
+	p_options["_blender_intermediate"] = sink;
+	return OK;
+}
 
-	// Import the generated glTF.
+Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_t p_flags,
+		const HashMap<StringName, Variant> &p_options,
+		List<String> *r_missing_deps, Error *r_err) {
+	String sink;
+	if (p_options.has("_blender_intermediate")) {
+		sink = p_options["_blender_intermediate"];
+	} else {
+		HashMap<StringName, Variant> options(p_options);
+		const Error conversion_error = create_preparation()->run(p_path, options);
+		if (conversion_error != OK) {
+			if (r_err) {
+				*r_err = conversion_error;
+			}
+			return nullptr;
+		}
+		sink = options["_blender_intermediate"];
+	}
+	const String blend_basename = p_path.get_file().get_basename();
+	const int image_mode = p_options.has("materials/textures") ? int(p_options["materials/textures"]) : ResourceImporterScene::TEXTURES_USE_RELATIVE_FILES;
+	const bool use_relative_files = image_mode == ResourceImporterScene::TEXTURES_USE_RELATIVE_FILES;
 
 	// Use GLTFDocument instead of glTF importer to keep image references.
 	Ref<GLTFDocument> gltf;
@@ -354,7 +384,7 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 	state->set_scene_name(blend_basename);
 	state->set_extract_path(ResourceImporterScene::get_extract_path(p_path, p_options));
 	state->set_extract_prefix(blend_basename);
-	err = gltf->append_from_file(sink, state, p_flags, sink.get_base_dir());
+	Error err = gltf->append_from_file(sink, state, p_flags, sink.get_base_dir());
 	if (err != OK) {
 		if (r_err) {
 			*r_err = FAILED;
@@ -439,8 +469,20 @@ void EditorSceneFormatImporterBlend::handle_compatibility_options(HashMap<String
 }
 
 static bool _test_blender_path(const String &p_path, String *r_err = nullptr) {
+	// The support query runs on the editor thread. Avoid launching Blender on every scan.
+	static String valid_path;
+	static uint64_t valid_mtime = 0;
+	const uint64_t mtime = FileAccess::get_modified_time(p_path);
+	if (mtime != 0 && p_path == valid_path && mtime == valid_mtime) {
+		return true;
+	}
 	int major, minor;
-	return _get_blender_version(p_path, major, minor, r_err);
+	if (!_get_blender_version(p_path, major, minor, r_err)) {
+		return false;
+	}
+	valid_path = p_path;
+	valid_mtime = mtime;
+	return true;
 }
 
 bool EditorFileSystemImportFormatSupportQueryBlend::is_active() const {

@@ -238,9 +238,7 @@ String dict_to_xmlrpc(const Dictionary &p_dict) {
 	return vformat("<struct>%s</struct>", members);
 }
 
-Error EditorImportBlendRunner::start_blender(const String &p_python_script, bool p_blocking) {
-	String blender_path = EDITOR_GET("filesystem/import/blender/blender_path");
-
+Error BlenderImportSession::start_blender(const String &p_python_script, bool p_blocking) {
 	List<String> args;
 	args.push_back("--background");
 	args.push_back("--python-exit-code");
@@ -263,26 +261,32 @@ Error EditorImportBlendRunner::start_blender(const String &p_python_script, bool
 	return err;
 }
 
-bool EditorImportBlendRunner::is_running() {
+bool BlenderImportSession::is_running() {
 	return blender_pid != 0 && OS::get_singleton()->is_process_running(blender_pid);
 }
 
-Error EditorImportBlendRunner::do_import(const Dictionary &p_options) {
-	if (is_using_rpc()) {
+Error BlenderImportSession::do_import(const Dictionary &p_options) {
+	if (cancelled.is_set()) {
+		return ERR_SKIP;
+	}
+	if (rpc_port != 0) {
 		const Error err = do_import_rpc(p_options);
 		if (err == OK || err == ERR_QUERY_FAILED) {
 			return err;
 		}
 		// A slow startup or a temporary connection failure should not change editor settings.
-		_kill_blender();
+		stop();
+		if (cancelled.is_set()) {
+			return ERR_SKIP;
+		}
 		WARN_PRINT("Blender RPC unavailable. Retrying this import directly.");
 	}
 	return do_import_direct(p_options);
 }
 
-HTTPClient::Status EditorImportBlendRunner::connect_blender_rpc(const Ref<HTTPClient> &p_client, int p_timeout_usecs) {
+HTTPClient::Status BlenderImportSession::connect_blender_rpc(const Ref<HTTPClient> &p_client, int p_timeout_usecs) {
 	const uint64_t deadline = OS::get_singleton()->get_ticks_usec() + p_timeout_usecs;
-	while (OS::get_singleton()->get_ticks_usec() < deadline && is_running()) {
+	while (!cancelled.is_set() && OS::get_singleton()->get_ticks_usec() < deadline && is_running()) {
 		HTTPClient::Status status = p_client->get_status();
 		if (status == HTTPClient::STATUS_CONNECTED) {
 			return status;
@@ -297,9 +301,7 @@ HTTPClient::Status EditorImportBlendRunner::connect_blender_rpc(const Ref<HTTPCl
 	return p_client->get_status();
 }
 
-Error EditorImportBlendRunner::do_import_rpc(const Dictionary &p_options) {
-	kill_timer->stop();
-
+Error BlenderImportSession::do_import_rpc(const Dictionary &p_options) {
 	// Start Blender if not already running.
 	if (!is_running()) {
 		// Start an XML RPC server on the given port.
@@ -333,7 +335,7 @@ Error EditorImportBlendRunner::do_import_rpc(const Dictionary &p_options) {
 	PackedByteArray response;
 	const uint64_t deadline = OS::get_singleton()->get_ticks_usec() + 600ULL * 1000000;
 	while (!done) {
-		if (OS::get_singleton()->get_ticks_usec() >= deadline || !is_running()) {
+		if (cancelled.is_set() || OS::get_singleton()->get_ticks_usec() >= deadline || !is_running()) {
 			return ERR_CONNECTION_ERROR;
 		}
 		OS::get_singleton()->delay_usec(1000);
@@ -385,7 +387,7 @@ Error EditorImportBlendRunner::do_import_rpc(const Dictionary &p_options) {
 	return OK;
 }
 
-bool EditorImportBlendRunner::_extract_error_message_xml(const Vector<uint8_t> &p_response_data, String &r_error_message) {
+bool BlenderImportSession::_extract_error_message_xml(const Vector<uint8_t> &p_response_data, String &r_error_message) {
 	// Based on RPC Xml spec from: https://xmlrpc.com/spec.md
 	Ref<XMLParser> parser = memnew(XMLParser);
 	Error err = parser->open_buffer(p_response_data);
@@ -408,7 +410,7 @@ bool EditorImportBlendRunner::_extract_error_message_xml(const Vector<uint8_t> &
 	return r_error_message.size();
 }
 
-Error EditorImportBlendRunner::do_import_direct(const Dictionary &p_options) {
+Error BlenderImportSession::do_import_direct(const Dictionary &p_options) {
 	// Export glTF directly.
 	String python = String(PYTHON_EXPORT_HELPERS) + vformat(PYTHON_SCRIPT_DIRECT, dict_to_python(p_options));
 	RETURN_IF_ERROR(start_blender(python, true));
@@ -416,28 +418,32 @@ Error EditorImportBlendRunner::do_import_direct(const Dictionary &p_options) {
 	return OK;
 }
 
-void EditorImportBlendRunner::_resources_reimported(const PackedStringArray &p_files) {
-	if (is_running()) {
-		// After a batch of imports is done, wait a few seconds before trying to kill blender,
-		// in case of having multiple imports trigger in quick succession.
-		kill_timer->start();
-	}
-}
-
-void EditorImportBlendRunner::_kill_blender() {
-	kill_timer->stop();
+void BlenderImportSession::stop() {
 	if (is_running()) {
 		OS::get_singleton()->kill(blender_pid);
 	}
 	blender_pid = 0;
 }
 
-void EditorImportBlendRunner::_notification(int p_what) {
-	switch (p_what) {
-		case NOTIFICATION_PREDELETE: {
-			_kill_blender();
-			break;
-		}
+Ref<BlenderImportSession> EditorImportBlendRunner::acquire_session() {
+	ERR_FAIL_COND_V_MSG(session.is_valid() && session->get_reference_count() > 1, Ref<BlenderImportSession>(), "A Blender conversion is already running.");
+	kill_timer->stop();
+	const String path = EDITOR_GET("filesystem/import/blender/blender_path");
+	if (session.is_null() || session->blender_path != path) {
+		session = Ref<BlenderImportSession>(memnew(BlenderImportSession(path, EDITOR_GET("filesystem/import/blender/rpc_port"))));
+	}
+	return session;
+}
+
+void EditorImportBlendRunner::_resources_reimported(const PackedStringArray &p_files) {
+	if (session.is_valid() && session->get_reference_count() == 1 && session->is_running()) {
+		kill_timer->start();
+	}
+}
+
+void EditorImportBlendRunner::_kill_blender() {
+	if (session.is_valid() && session->get_reference_count() == 1) {
+		session->stop();
 	}
 }
 
@@ -446,8 +452,6 @@ EditorImportBlendRunner *EditorImportBlendRunner::singleton = nullptr;
 EditorImportBlendRunner::EditorImportBlendRunner() {
 	ERR_FAIL_COND_MSG(singleton != nullptr, "EditorImportBlendRunner already created.");
 	singleton = this;
-
-	rpc_port = EDITOR_GET("filesystem/import/blender/rpc_port");
 
 	kill_timer = memnew(Timer);
 	add_child(kill_timer);

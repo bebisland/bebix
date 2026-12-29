@@ -725,8 +725,7 @@ void ImportDock::_reimport() {
 		config->save(params->paths[i] + ".import");
 	}
 
-	EditorFileSystem::get_singleton()->reimport_files(params->paths);
-	EditorFileSystem::get_singleton()->filesystem_changed(); // It changed, so force emitting the signal.
+	EditorFileSystem::get_singleton()->reimport_files_async(params->paths);
 
 	_set_dirty(false);
 }

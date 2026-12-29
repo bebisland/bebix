@@ -76,6 +76,13 @@ public:
 	void add_import_option(const String &p_name, const Variant &p_default_value);
 	void add_import_option_advanced(Variant::Type p_type, const String &p_name, const Variant &p_default_value, PropertyHint p_hint = PROPERTY_HINT_NONE, const String &p_hint_string = String(), int p_usage_flags = PROPERTY_USAGE_DEFAULT);
 	virtual void get_extensions(List<String> *r_extensions) const;
+	// Only the conversion step runs off-thread. Scene construction stays on the main thread.
+	class Preparation : public RefCounted {
+	public:
+		virtual Error run(const String &p_path, HashMap<StringName, Variant> &r_options) = 0;
+		virtual void cancel() {}
+	};
+	virtual Ref<Preparation> create_preparation() { return Ref<Preparation>(); }
 	virtual Node *import_scene(const String &p_path, uint32_t p_flags, const HashMap<StringName, Variant> &p_options, List<String> *r_missing_deps, Error *r_err = nullptr);
 	virtual void get_import_options(const String &p_path, List<ResourceImporter::ImportOption> *r_options);
 	virtual Variant get_option_visibility(const String &p_path, const String &p_scene_import_type, const String &p_option, const HashMap<StringName, Variant> &p_options);

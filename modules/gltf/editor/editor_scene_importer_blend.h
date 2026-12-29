@@ -40,9 +40,7 @@ class ConfirmationDialog;
 class EditorSceneFormatImporterBlend : public EditorSceneFormatImporter {
 	GDCLASS(EditorSceneFormatImporterBlend, EditorSceneFormatImporter);
 
-	int blender_major_version = -1;
-	int blender_minor_version = -1;
-	String last_tested_blender_path;
+	class Conversion;
 
 public:
 	enum {
@@ -71,6 +69,7 @@ public:
 	};
 
 	virtual void get_extensions(List<String> *r_extensions) const override;
+	virtual Ref<Preparation> create_preparation() override;
 	virtual Node *import_scene(const String &p_path, uint32_t p_flags,
 			const HashMap<StringName, Variant> &p_options,
 			List<String> *r_missing_deps, Error *r_err = nullptr) override;

@@ -186,9 +186,11 @@ class EditorFileSystem : public Node {
 	bool scanning = false;
 	bool importing = false;
 	HashSet<String> pending_reimports;
+	void _queue_reimports(const Vector<String> &p_files);
 	void _flush_pending_reimports();
 	bool first_scan = true;
 	bool scan_changes_pending = false;
+	bool full_scan_pending = false;
 	float scan_total;
 	String filesystem_settings_version_for_import;
 	bool revalidate_import_files = false;
@@ -276,6 +278,15 @@ class EditorFileSystem : public Node {
 
 	void _update_extensions();
 
+	struct ImportJob;
+	struct BackgroundImport;
+	BackgroundImport *background_import = nullptr;
+	Error _prepare_import(ImportJob &r_job, const HashMap<StringName, Variant> &p_custom_options, const String &p_custom_importer, Variant *p_generator_parameters);
+	Error _finish_import(ImportJob &p_job);
+	void _start_background_batch();
+	void _commit_background_batch();
+	void _advance_background_import();
+	void _end_background_import(bool p_shutdown);
 	Error _reimport_file(const String &p_file, const HashMap<StringName, Variant> &p_custom_options = HashMap<StringName, Variant>(), const String &p_custom_importer = String(), Variant *generator_parameters = nullptr, bool p_update_file_system = true);
 	Error _reimport_group(const String &p_group_file, const Vector<String> &p_files);
 
@@ -389,6 +400,7 @@ public:
 	EditorFileSystemDirectory *get_filesystem();
 	bool is_scanning() const;
 	bool is_importing() const { return importing; }
+	bool is_importing_in_background() const { return background_import != nullptr; }
 	bool doing_first_scan() const { return first_scan; }
 	float get_scanning_progress() const;
 	void scan();
@@ -406,6 +418,7 @@ public:
 	ResourceUID::ID get_file_uid(const String &p_path) const;
 
 	void reimport_files(const Vector<String> &p_files);
+	void reimport_files_async(const Vector<String> &p_files);
 	Error reimport_append(const String &p_file, const HashMap<StringName, Variant> &p_custom_options, const String &p_custom_importer, Variant p_generator_parameters);
 
 	void reimport_file_with_custom_parameters(const String &p_file, const String &p_importer, const HashMap<StringName, Variant> &p_custom_params);

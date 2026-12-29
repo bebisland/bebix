@@ -38,6 +38,7 @@
 #include "core/object/script_language.h"
 #include "editor/editor_interface.h"
 #include "editor/editor_node.h"
+#include "editor/file_system/editor_file_system.h"
 #include "editor/import/3d/scene_import_settings.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/3d/importer_mesh_instance_3d.h"
@@ -3375,7 +3376,7 @@ Error ResourceImporterScene::import(ResourceUID::ID p_source_id, const String &p
 	Ref<EditorSceneFormatImporter> importer;
 	String ext = src_path.get_extension().to_lower();
 
-	EditorProgress progress("import", TTR("Import Scene"), 104);
+	EditorProgress progress("import", TTR("Import Scene"), 104, false, EditorFileSystem::get_singleton() && EditorFileSystem::get_singleton()->is_importing_in_background());
 	progress.step(TTR("Importing Scene..."), 0);
 
 	for (Ref<EditorSceneFormatImporter> importer_elem : scene_importers) {
