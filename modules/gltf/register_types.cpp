@@ -94,9 +94,7 @@ static void _editor_init() {
 		importer.instantiate();
 		ResourceImporterScene::add_scene_importer(importer);
 
-		Ref<EditorFileSystemImportFormatSupportQueryBlend> blend_import_query;
-		blend_import_query.instantiate();
-		EditorFileSystem::get_singleton()->add_import_format_support_query(blend_import_query);
+		EditorFileSystem::get_singleton()->add_import_format_support_query(importer->get_support_query());
 	}
 	memnew(EditorImportBlendRunner);
 	EditorNode::get_singleton()->add_child(EditorImportBlendRunner::get_singleton());

@@ -41,8 +41,12 @@ class EditorSceneFormatImporterBlend : public EditorSceneFormatImporter {
 	GDCLASS(EditorSceneFormatImporterBlend, EditorSceneFormatImporter);
 
 	class Conversion;
+	Ref<EditorFileSystemImportFormatSupportQuery> support_query;
 
 public:
+	EditorSceneFormatImporterBlend();
+	Ref<EditorFileSystemImportFormatSupportQuery> get_support_query() const { return support_query; }
+
 	enum {
 		BLEND_VISIBLE_ALL,
 		BLEND_VISIBLE_VISIBLE_ONLY,

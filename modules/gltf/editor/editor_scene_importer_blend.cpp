@@ -100,14 +100,26 @@ static bool _get_blender_version(const String &p_path, int &r_major, int &r_mino
 	return true;
 }
 
+EditorSceneFormatImporterBlend::EditorSceneFormatImporterBlend() {
+	support_query = Ref<EditorFileSystemImportFormatSupportQueryBlend>(memnew(EditorFileSystemImportFormatSupportQueryBlend));
+}
+
 void EditorSceneFormatImporterBlend::get_extensions(List<String> *r_extensions) const {
 	r_extensions->push_back("blend");
 }
 
 class EditorSceneFormatImporterBlend::Conversion : public EditorSceneFormatImporter::Preparation {
-	Ref<BlenderImportSession> session = EditorImportBlendRunner::get_singleton()->acquire_session();
+	Ref<BlenderImportSession> session;
+	Error setup_error = ERR_UNCONFIGURED;
 
 public:
+	explicit Conversion(bool p_configured) {
+		if (p_configured) {
+			session = EditorImportBlendRunner::get_singleton()->acquire_session();
+			setup_error = session.is_valid() ? OK : ERR_BUSY;
+		}
+	}
+
 	Error run(const String &p_path, HashMap<StringName, Variant> &p_options) override;
 	void cancel() override {
 		if (session.is_valid()) {
@@ -117,13 +129,16 @@ public:
 };
 
 Ref<EditorSceneFormatImporter::Preparation> EditorSceneFormatImporterBlend::create_preparation() {
-	return Ref<Preparation>(memnew(Conversion));
+	// Direct reimports and previews can bypass the filesystem scan. Resolve the
+	// executable on the editor thread before the worker takes its session.
+	const String path = EDITOR_GET("filesystem/import/blender/blender_path");
+	const bool configured = (!path.is_empty() && FileAccess::exists(path)) || !support_query->query();
+	return Ref<Preparation>(memnew(Conversion(configured)));
 }
 
 Error EditorSceneFormatImporterBlend::Conversion::run(const String &p_path, HashMap<StringName, Variant> &p_options) {
-	ERR_FAIL_COND_V(session.is_null(), ERR_BUSY);
+	RETURN_IF_ERROR(setup_error);
 	const String &blender_path = session->blender_path;
-	ERR_FAIL_COND_V_MSG(blender_path.is_empty(), ERR_UNCONFIGURED, "Blender path is empty, check your Editor Settings.");
 	ERR_FAIL_COND_V_MSG(!FileAccess::exists(blender_path), ERR_FILE_NOT_FOUND, vformat("Invalid Blender path: %s, check your Editor Settings.", blender_path));
 
 	int &blender_major_version = session->blender_major_version;
@@ -497,6 +512,9 @@ void EditorSceneFormatImporterBlend::handle_compatibility_options(HashMap<String
 
 static bool _test_blender_path(const String &p_path, String *r_err = nullptr) {
 	// The support query runs on the editor thread. Avoid launching Blender on every scan.
+	if (p_path.is_empty()) {
+		return false;
+	}
 	static String valid_path;
 	static uint64_t valid_mtime = 0;
 	const uint64_t mtime = FileAccess::get_modified_time(p_path);
@@ -591,8 +609,27 @@ String EditorFileSystemImportFormatSupportQueryBlend::_autodetect_path() {
 		"/usr/bin/blender",
 		"/usr/local/bin/blender",
 		"/opt/blender/bin/blender",
+		"/opt/blender/blender",
+		"/snap/bin/blender",
 	};
 #endif
+
+#ifdef WINDOWS_ENABLED
+	const String separator = ";";
+	const String executable = "blender.exe";
+#else
+	const String separator = ":";
+	const String executable = "blender";
+#endif
+	for (const String &directory : OS::get_singleton()->get_environment("PATH").split(separator, false)) {
+		if (!directory.is_absolute_path() || directory.contains("://")) {
+			continue;
+		}
+		const String candidate = directory.path_join(executable);
+		if (!find_paths.has(candidate)) {
+			find_paths.push_back(candidate);
+		}
+	}
 
 	for (const String &find_path : find_paths) {
 		if (_test_blender_path(find_path)) {
