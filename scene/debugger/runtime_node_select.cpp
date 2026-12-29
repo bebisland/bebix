@@ -343,9 +343,7 @@ void RuntimeNodeSelect::_set_node_type(NodeType p_type) {
 	}
 #endif
 	node_select_type = p_type;
-	click_cycle_index = -1;
 	click_cycle_selected = ObjectID();
-	click_cycle_candidates.clear();
 	_update_input_state();
 	_queue_selection_update();
 }
@@ -408,9 +406,7 @@ void RuntimeNodeSelect::_set_n3d_tool(SelectMode p_tool) {
 	_finish_transform(true);
 #endif
 	node_select_mode = p_tool;
-	click_cycle_index = -1;
 	click_cycle_selected = ObjectID();
-	click_cycle_candidates.clear();
 	_queue_selection_update();
 }
 
@@ -800,9 +796,7 @@ void RuntimeNodeSelect::_physics_frame() {
 
 	if (items.is_empty()) {
 		selection_position = Point2(Math::INF, Math::INF);
-		click_cycle_index = -1;
 		click_cycle_selected = ObjectID();
-		click_cycle_candidates.clear();
 		return;
 	}
 
@@ -846,52 +840,35 @@ void RuntimeNodeSelect::_physics_frame() {
 		}
 
 		if (!candidates.is_empty()) {
-			Camera3D *camera = root->get_camera_3d();
-			const Transform3D camera_transform = camera ? camera->get_global_transform() : Transform3D();
 			Node *selected_single = nullptr;
 			if (selected_3d_nodes.size() == 1 && selected_ci_nodes.is_empty()) {
 				selected_single = ObjectDB::get_instance<Node>(selected_3d_nodes.begin()->key);
 			}
 
-			bool same_cycle_spot = click_cycle_position.distance_to(selection_position) <= 4.0f &&
-					click_cycle_camera.is_equal_approx(camera_transform) &&
-					click_cycle_index >= 0 && click_cycle_index < click_cycle_candidates.size() &&
-					selected_single && selected_single->get_instance_id() == click_cycle_selected &&
-					candidates.size() == click_cycle_candidates.size();
-			if (same_cycle_spot) {
+			int selected_index = -1;
+			if (selected_single && selected_single->get_instance_id() == click_cycle_selected) {
 				for (int i = 0; i < candidates.size(); i++) {
-					if (candidates[i]->get_instance_id() != click_cycle_candidates[i]) {
-						same_cycle_spot = false;
+					if (candidates[i]->get_instance_id() == click_cycle_selected) {
+						selected_index = i;
 						break;
 					}
 				}
 			}
 
-			const int next_index = same_cycle_spot ? (click_cycle_index + 1) % candidates.size() : 0;
+			const int next_index = selected_index >= 0 ? (selected_index + 1) % candidates.size() : 0;
 			Node *picked = candidates[next_index];
-			const Point2 click_position = selection_position;
 			selection_position = Point2(Math::INF, Math::INF);
 
 			Vector<Node *> node;
 			node.append(picked);
 			_send_ids(node, false, true);
-
-			click_cycle_position = click_position;
-			click_cycle_camera = camera_transform;
-			click_cycle_candidates.resize(candidates.size());
-			for (int i = 0; i < candidates.size(); i++) {
-				click_cycle_candidates.write[i] = candidates[i]->get_instance_id();
-			}
-			click_cycle_index = next_index;
 			click_cycle_selected = picked->get_instance_id();
 
 			return;
 		}
 	}
 
-	click_cycle_index = -1;
 	click_cycle_selected = ObjectID();
-	click_cycle_candidates.clear();
 
 	if (items.size() == 1 || (!list_shortcut_pressed && node_select_mode != SELECT_MODE_LIST)) {
 		selection_position = Point2(Math::INF, Math::INF);
@@ -1497,9 +1474,7 @@ void RuntimeNodeSelect::_clear_selection(bool p_send_msg) {
 	}
 
 	has_selection = false;
-	click_cycle_index = -1;
 	click_cycle_selected = ObjectID();
-	click_cycle_candidates.clear();
 }
 
 void RuntimeNodeSelect::_update_selection_drag(const Point2 &p_end_pos) {
@@ -2233,9 +2208,6 @@ void RuntimeNodeSelect::_finish_transform(bool p_cancel) {
 		}
 	}
 	transform_drag = TransformDrag();
-	click_cycle_index = -1;
-	click_cycle_selected = ObjectID();
-	click_cycle_candidates.clear();
 	if (!states.is_empty()) {
 		EngineDebugger::get_singleton()->send_message("remote_undo_redo_action", { RTR("Transform 3D Nodes"), states });
 	}

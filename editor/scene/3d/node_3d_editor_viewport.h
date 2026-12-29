@@ -371,15 +371,10 @@ private:
 	bool selection_in_progress = false;
 	bool movement_threshold_passed = false;
 
-	// Click-to-cycle selection state (repeated clicks at the same screen position).
-	Point2 click_cycle_position = Point2(-1e20, -1e20);
-	Transform3D click_cycle_camera;
-	Vector<ObjectID> click_cycle_candidates;
-	int click_cycle_index = -1;
+	// Click-to-cycle selection state (persists while the same node stays selected).
 	ObjectID click_cycle_selected;
 	bool pending_click_record = false;
 	bool pending_click_cycle = false;
-	Point2 pending_click_position;
 	Vector<ObjectID> pending_click_candidates;
 	int pending_click_next_index = 0;
 
@@ -391,6 +386,7 @@ private:
 		TRANSFORM_TRANSLATE,
 		TRANSFORM_SCALE
 	};
+	TransformMode pending_click_transform_mode = TRANSFORM_NONE;
 	enum TransformPlane {
 		TRANSFORM_VIEW,
 		TRANSFORM_X_AXIS,

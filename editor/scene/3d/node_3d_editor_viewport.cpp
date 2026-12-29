@@ -2428,6 +2428,7 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 					pending_click_record = false;
 					pending_click_cycle = false;
 					pending_click_candidates.clear();
+					pending_click_transform_mode = TRANSFORM_NONE;
 
 					if (_edit.mode != TRANSFORM_NONE && (_edit.instant || collision_reposition)) {
 						commit_transform();
@@ -2558,9 +2559,7 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 						if (!can_cycle) {
 							// Preserve the legacy selection path for modifier-assisted clicks.
 							clicked = _select_ray(b->get_position());
-							click_cycle_index = -1;
 							click_cycle_selected = ObjectID();
-							click_cycle_candidates.clear();
 						} else {
 							Vector<Node3D *> candidates;
 							_find_select_candidates_at_pos(b->get_position(), false, candidates);
@@ -2573,30 +2572,22 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 
 							Node *single_selected = spatial_editor->get_single_selected_node();
 							const ObjectID selected_id = single_selected ? single_selected->get_instance_id() : ObjectID();
-							bool same_cycle_spot = click_cycle_position.distance_to(b->get_position()) <= 4.0f * EDSCALE &&
-									click_cycle_camera.is_equal_approx(_get_camera_transform()) &&
-									click_cycle_index >= 0 && click_cycle_index < click_cycle_candidates.size() &&
-									click_cycle_selected == selected_id && !candidate_ids.is_empty();
-							if (same_cycle_spot) {
-								if (candidate_ids.size() != click_cycle_candidates.size()) {
-									same_cycle_spot = false;
-								} else {
-									for (int i = 0; i < candidate_ids.size(); i++) {
-										if (candidate_ids[i] != click_cycle_candidates[i]) {
-											same_cycle_spot = false;
-											break;
-										}
+							int selected_candidate_index = -1;
+							if (click_cycle_selected == selected_id && selected_id.is_valid()) {
+								for (int i = 0; i < candidate_ids.size(); i++) {
+									if (candidate_ids[i] == selected_id) {
+										selected_candidate_index = i;
+										break;
 									}
 								}
 							}
 
 							pending_click_record = true;
-							pending_click_position = b->get_position();
 							pending_click_candidates = candidate_ids;
 
-							if (same_cycle_spot) {
+							if (selected_candidate_index >= 0) {
 								pending_click_cycle = true;
-								pending_click_next_index = (click_cycle_index + 1) % click_cycle_candidates.size();
+								pending_click_next_index = (selected_candidate_index + 1) % candidate_ids.size();
 								clicked = selected_id;
 							} else {
 								pending_click_cycle = false;
@@ -2605,9 +2596,7 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 									clicked = candidate_ids[0];
 								}
 								if (clicked.is_null()) {
-									click_cycle_index = -1;
 									click_cycle_selected = ObjectID();
-									click_cycle_candidates.clear();
 								}
 							}
 						}
@@ -2695,13 +2684,15 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 						}
 
 						if (mode != TRANSFORM_NONE) {
-							begin_transform(mode, false);
-							break;
+							// Wait for actual mouse movement before starting the transform,
+							// so a simple click can still cycle the selection.
+							pending_click_transform_mode = mode;
 						}
 					}
 
 					surface->queue_redraw();
 				} else {
+					pending_click_transform_mode = TRANSFORM_NONE;
 					if (ruler->is_inside_tree()) {
 						EditorNode::get_singleton()->get_scene_root()->remove_child(ruler);
 						collision_reposition = false;
@@ -2744,11 +2735,6 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 						bool cycle_handled = false;
 
 						if (pending_click_cycle && click_without_drag) {
-							if (_edit.mode != TRANSFORM_NONE) {
-								cancel_transform();
-								set_message("");
-							}
-
 							const int next_index = pending_click_next_index;
 							Node3D *next_node = (next_index >= 0 && next_index < pending_click_candidates.size()) ? ObjectDB::get_instance<Node3D>(pending_click_candidates[next_index]) : nullptr;
 							clicked = next_node ? next_node->get_instance_id() : ObjectID();
@@ -2758,11 +2744,9 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 							if (clicked.is_valid()) {
 								_select_clicked(false);
 								Node3D *selected_now = spatial_editor->get_single_selected_node();
-								click_cycle_position = pending_click_position;
-								click_cycle_camera = _get_camera_transform();
-								click_cycle_candidates = pending_click_candidates;
-								click_cycle_index = next_index;
 								click_cycle_selected = selected_now ? selected_now->get_instance_id() : ObjectID();
+							} else {
+								click_cycle_selected = ObjectID();
 							}
 						} else if (clicked.is_valid() && _edit.mode == TRANSFORM_NONE) {
 							_select_clicked(false);
@@ -2784,15 +2768,9 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 							}
 
 							if (selected_index >= 0) {
-								click_cycle_position = pending_click_position;
-								click_cycle_camera = _get_camera_transform();
-								click_cycle_candidates = pending_click_candidates;
-								click_cycle_index = selected_index;
 								click_cycle_selected = selected_now->get_instance_id();
 							} else {
-								click_cycle_index = -1;
 								click_cycle_selected = ObjectID();
-								click_cycle_candidates.clear();
 							}
 						}
 
@@ -2944,15 +2922,18 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 				return;
 			}
 
-			if (clicked.is_valid() && movement_threshold_passed && (spatial_editor->get_tool_mode() == Node3DEditor::TOOL_MODE_TRANSFORM || spatial_editor->get_tool_mode() == Node3DEditor::TOOL_MODE_MOVE)) {
-				bool is_select_mode = (spatial_editor->get_tool_mode() == Node3DEditor::TOOL_MODE_TRANSFORM);
-				bool is_clicked_selected = editor_selection->is_selected(ObjectDB::get_instance<Node>(clicked));
+			if (pending_click_transform_mode != TRANSFORM_NONE && movement_threshold_passed && _edit.mode == TRANSFORM_NONE && !previewing && _has_unlocked_selection()) {
+				const TransformMode mode = pending_click_transform_mode;
+				pending_click_transform_mode = TRANSFORM_NONE;
+				clicked = ObjectID();
+				pending_click_cycle = false;
+				pending_click_record = false;
 
-				if (_edit.mode == TRANSFORM_NONE && (is_select_mode || is_clicked_selected) && _has_unlocked_selection()) {
-					_compute_edit(_edit.original_mouse_pos);
-					clicked = ObjectID();
-					_edit.mode = TRANSFORM_TRANSLATE;
-				}
+				// Start the transform from the original press position so it doesn't jump.
+				const Point2 current_mouse_pos = _edit.mouse_pos;
+				_edit.mouse_pos = _edit.original_mouse_pos;
+				begin_transform(mode, false);
+				_edit.mouse_pos = current_mouse_pos;
 			}
 
 			if (_edit.mode == TRANSFORM_NONE || _edit.numeric_input != 0 || _edit.numeric_next_decimal != 0) {
