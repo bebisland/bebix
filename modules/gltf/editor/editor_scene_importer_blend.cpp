@@ -133,13 +133,15 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 #endif
 
 	const String blend_basename = p_path.get_file().get_basename();
+	const int image_mode = p_options.has("materials/textures") ? int(p_options["materials/textures"]) : GLTFState::HANDLE_BINARY_IMAGE_MODE_EMBED_AS_UNCOMPRESSED;
+	const bool extract_textures = image_mode == GLTFState::HANDLE_BINARY_IMAGE_MODE_EXTRACT_TEXTURES;
 	const String sink = ProjectSettings::get_singleton()->get_imported_files_path().path_join(
-			vformat("%s-%s.gltf", blend_basename, p_path.md5_text()));
+			vformat("%s-%s.%s", blend_basename, p_path.md5_text(), extract_textures ? "gltf" : "glb"));
 	const String sink_global = ProjectSettings::get_singleton()->globalize_path(sink);
 	// If true, unpack the original images to the Godot file system and use them. Allows changing image import settings like VRAM compression.
 	// If false, allow Blender to convert the original images, such as re-packing roughness and metallic into one roughness+metallic texture.
 	// In most cases this is desired, but if the .blend file's images are not in the correct format, this must be disabled for correct behavior.
-	const bool unpack_original_images = p_options.has(SNAME("blender/materials/unpack_enabled")) && p_options[SNAME("blender/materials/unpack_enabled")];
+	const bool unpack_original_images = extract_textures && p_options.has(SNAME("blender/materials/unpack_enabled")) && p_options[SNAME("blender/materials/unpack_enabled")];
 
 	// Handle configuration options.
 
@@ -148,7 +150,7 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 
 	parameters_map["filepath"] = sink_global;
 	parameters_map["export_keep_originals"] = unpack_original_images;
-	parameters_map["export_format"] = "GLTF_SEPARATE";
+	parameters_map["export_format"] = extract_textures ? "GLTF_SEPARATE" : "GLB";
 	parameters_map["export_yup"] = true;
 	parameters_map["export_import_convert_lighting_mode"] = "COMPAT";
 
@@ -308,7 +310,8 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 		parameters_map["export_apply"] = false;
 	}
 
-	request_options["unpack_all"] = unpack_original_images;
+	const String extract_path = ResourceImporterScene::get_extract_path(p_path, p_options);
+	request_options["unpack_path"] = unpack_original_images ? ProjectSettings::get_singleton()->globalize_path(extract_path) : String();
 	request_options["path"] = source_global;
 	request_options["gltf_options"] = parameters_map;
 
@@ -328,6 +331,7 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 	gltf.instantiate();
 	Ref<GLTFState> state;
 	state.instantiate();
+	state->set_handle_binary_image_mode(static_cast<GLTFState::HandleBinaryImageMode>(image_mode));
 
 	if (p_options.has("gltf/naming_version")) {
 		int naming_version = p_options["gltf/naming_version"];
@@ -341,9 +345,9 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 		state->set_import_as_skeleton_bones(true);
 	}
 	state->set_scene_name(blend_basename);
-	state->set_extract_path(p_path.get_base_dir());
+	state->set_extract_path(extract_path);
 	state->set_extract_prefix(blend_basename);
-	err = gltf->append_from_file(sink.get_basename() + ".gltf", state, p_flags, sink.get_base_dir());
+	err = gltf->append_from_file(sink, state, p_flags, sink.get_base_dir());
 	if (err != OK) {
 		if (r_err) {
 			*r_err = FAILED;
@@ -366,6 +370,9 @@ Variant EditorSceneFormatImporterBlend::get_option_visibility(const String &p_pa
 		return true;
 	}
 
+	if (p_option == "blender/materials/unpack_enabled") {
+		return p_options.has("materials/textures") && int(p_options["materials/textures"]) == GLTFState::HANDLE_BINARY_IMAGE_MODE_EXTRACT_TEXTURES;
+	}
 	if (p_option.begins_with("animation/")) {
 		if (p_option != "animation/import" && !bool(p_options["animation/import"])) {
 			return false;
@@ -398,7 +405,7 @@ void EditorSceneFormatImporterBlend::get_import_options(const String &p_path, Li
 	ADD_OPTION_BOOL("blender/meshes/tangents", true);
 	ADD_OPTION_ENUM("blender/meshes/skins", "None,4 Influences (Compatible),All Influences", BLEND_BONE_INFLUENCES_ALL);
 	ADD_OPTION_BOOL("blender/meshes/export_bones_deforming_mesh_only", false);
-	ADD_OPTION_BOOL("blender/materials/unpack_enabled", true);
+	ADD_OPTION_BOOL("blender/materials/unpack_enabled", false);
 	ADD_OPTION_ENUM("blender/materials/export_materials", "Placeholder,Export,Named Placeholder", BLEND_MATERIAL_EXPORT_EXPORT);
 	ADD_OPTION_BOOL("blender/animation/limit_playback", true);
 	ADD_OPTION_BOOL("blender/animation/always_sample", true);

@@ -2852,6 +2852,7 @@ Error EditorFileSystem::_reimport_file(const String &p_file, const HashMap<Strin
 	//try to obtain existing params
 
 	HashMap<StringName, Variant> params(p_custom_options);
+	String previous_source;
 	String importer_name; //empty by default though
 
 	if (!p_custom_importer.is_empty()) {
@@ -2871,6 +2872,7 @@ Error EditorFileSystem::_reimport_file(const String &p_file, const HashMap<Strin
 		cf.instantiate();
 		Error err = cf->load(p_file + ".import");
 		if (err == OK) {
+			previous_source = cf->get_value("deps", "source_file", "");
 			if (cf->has_section("params")) {
 				Vector<String> sk = cf->get_section_keys("params");
 				for (const String &E : sk) {
@@ -2935,7 +2937,7 @@ Error EditorFileSystem::_reimport_file(const String &p_file, const HashMap<Strin
 
 	if (FileAccess::exists(p_file + ".import")) {
 		// We only want to handle compat for existing files, not new ones.
-		importer->handle_compatibility_options(params);
+		importer->handle_compatibility_options(params, previous_source);
 	}
 
 	//mix with default params, in case a parameter is missing
@@ -2960,6 +2962,8 @@ Error EditorFileSystem::_reimport_file(const String &p_file, const HashMap<Strin
 	if (uid == ResourceUID::INVALID_ID) {
 		uid = ResourceUID::get_singleton()->create_id_for_path(p_file);
 	}
+
+	importer->normalize_import_options(params);
 
 	//finally, perform import!!
 	String base_path = ResourceFormatImporter::get_singleton()->get_import_base_path(p_file);

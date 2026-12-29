@@ -32,6 +32,7 @@
 
 #include "core/config/project_settings.h"
 #include "core/input/input_map.h"
+#include "core/io/dir_access.h"
 #include "core/io/marshalls.h"
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
@@ -747,6 +748,12 @@ void EditorPropertyPath::_path_pressed() {
 
 	if (folder) {
 		dialog->set_file_mode(EditorFileDialog::FILE_MODE_OPEN_DIR);
+		if (full_path.is_empty() && !path->get_placeholder().is_empty()) {
+			full_path = path->get_placeholder();
+			if (!DirAccess::dir_exists_absolute(full_path)) {
+				full_path = full_path.get_base_dir();
+			}
+		}
 		dialog->set_current_dir(full_path);
 	} else {
 		dialog->set_file_mode(save_mode ? EditorFileDialog::FILE_MODE_SAVE_FILE : EditorFileDialog::FILE_MODE_OPEN_FILE);
@@ -765,12 +772,15 @@ void EditorPropertyPath::_path_pressed() {
 void EditorPropertyPath::update_property() {
 	String full_path = _get_path_text(display_uid);
 	path->set_text(full_path);
-	path->set_tooltip_text(full_path);
+	path->set_tooltip_text(full_path.is_empty() ? path->get_placeholder() : full_path);
 
 	toggle_uid->set_visible(get_edited_property_value().operator String().begins_with("uid://"));
 }
 
 void EditorPropertyPath::setup(const Vector<String> &p_extensions, bool p_folder, bool p_global, bool p_enable_uid) {
+	if (p_folder && !p_extensions.is_empty() && p_extensions[0].begins_with("placeholder:")) {
+		path->set_placeholder(String(",").join(p_extensions).trim_prefix("placeholder:"));
+	}
 	extensions = p_extensions;
 	folder = p_folder;
 	global = p_global;

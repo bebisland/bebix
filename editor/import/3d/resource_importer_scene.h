@@ -235,6 +235,7 @@ class ResourceImporterScene : public ResourceImporter {
 
 public:
 	static const String material_extension[3];
+	static String get_extract_path(const String &p_source_file, const HashMap<StringName, Variant> &p_options);
 
 	static void add_post_importer_plugin(const Ref<EditorScenePostImportPlugin> &p_plugin, bool p_first_priority = false);
 	static void remove_post_importer_plugin(const Ref<EditorScenePostImportPlugin> &p_plugin);
@@ -276,7 +277,8 @@ public:
 
 	virtual void get_import_options(const String &p_path, List<ImportOption> *r_options, int p_preset = 0) const override;
 	virtual bool get_option_visibility(const String &p_path, const String &p_option, const HashMap<StringName, Variant> &p_options) const override;
-	virtual void handle_compatibility_options(HashMap<StringName, Variant> &p_import_params) const override;
+	virtual void handle_compatibility_options(HashMap<StringName, Variant> &p_import_params, const String &p_previous_source = String()) const override;
+	virtual void normalize_import_options(HashMap<StringName, Variant> &p_options, HashSet<StringName> *r_checked = nullptr) const override;
 	// Import scenes *after* everything else (such as textures).
 	virtual int get_import_order() const override { return ResourceImporter::IMPORT_ORDER_SCENE; }
 

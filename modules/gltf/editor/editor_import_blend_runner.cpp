@@ -38,6 +38,28 @@
 #include "editor/file_system/editor_file_system.h"
 #include "editor/settings/editor_settings.h"
 
+static constexpr char PYTHON_UNPACK_IMAGES[] = R"(
+def unpack_images(directory):
+  if not directory:
+    return
+  import bpy, os
+  for image in bpy.data.images:
+    if not image.packed_file or image.source != 'FILE' or len(image.packed_files) != 1:
+      continue
+    extension = os.path.splitext(os.path.basename(image.filepath))[1]
+    if extension.lower() not in bpy.path.extensions_image:
+      continue
+    name = image.name
+    if name.lower().endswith(extension.lower()):
+      name = name[:-len(extension)]
+    path = os.path.join(directory, bpy.path.clean_name(name) + extension)
+    if not os.path.exists(path):
+      with open(path, 'xb') as output:
+        output.write(image.packed_file.data)
+    image.unpack(method='REMOVE')
+    image.filepath = path
+)";
+
 static constexpr char PYTHON_SCRIPT_RPC[] = R"(
 import bpy, sys, threading
 from xmlrpc.server import SimpleXMLRPCServer
@@ -72,8 +94,7 @@ while True:
     try:
       export_err = None
       bpy.ops.wm.open_mainfile(filepath=opts['path'])
-      if opts['unpack_all']:
-        bpy.ops.file.unpack_all(method='USE_LOCAL')
+      unpack_images(opts['unpack_path'])
       bpy.ops.export_scene.gltf(**opts['gltf_options'])
     except Exception as e:
       export_err = e
@@ -88,8 +109,7 @@ opts = %s
 if bpy.app.version < (3, 0, 0):
   print('Blender 3.0 or higher is required.', file=sys.stderr)
 bpy.ops.wm.open_mainfile(filepath=opts['path'])
-if opts['unpack_all']:
-  bpy.ops.file.unpack_all(method='USE_LOCAL')
+unpack_images(opts['unpack_path'])
 bpy.ops.export_scene.gltf(**opts['gltf_options'])
 )";
 
@@ -248,7 +268,7 @@ Error EditorImportBlendRunner::do_import_rpc(const Dictionary &p_options) {
 	// Start Blender if not already running.
 	if (!is_running()) {
 		// Start an XML RPC server on the given port.
-		String python = vformat(PYTHON_SCRIPT_RPC, rpc_port);
+		String python = String(PYTHON_UNPACK_IMAGES) + vformat(PYTHON_SCRIPT_RPC, rpc_port);
 		Error err = start_blender(python, false);
 		if (err != OK || blender_pid == 0) {
 			return FAILED;
@@ -350,7 +370,7 @@ bool EditorImportBlendRunner::_extract_error_message_xml(const Vector<uint8_t> &
 
 Error EditorImportBlendRunner::do_import_direct(const Dictionary &p_options) {
 	// Export glTF directly.
-	String python = vformat(PYTHON_SCRIPT_DIRECT, dict_to_python(p_options));
+	String python = String(PYTHON_UNPACK_IMAGES) + vformat(PYTHON_SCRIPT_DIRECT, dict_to_python(p_options));
 	RETURN_IF_ERROR(start_blender(python, true));
 
 	return OK;

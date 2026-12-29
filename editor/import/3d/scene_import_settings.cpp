@@ -83,6 +83,8 @@ class SceneImportSettingsData : public Object {
 
 			Ref<ResourceImporterScene> resource_importer_scene = SceneImportSettingsDialog::get_singleton()->get_resource_importer_scene();
 			if (category == ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_MAX) {
+				resource_importer_scene->normalize_import_options(current);
+				resource_importer_scene->normalize_import_options(*settings);
 				if (resource_importer_scene->get_option_visibility(path, p_name, current)) {
 					SceneImportSettingsDialog::get_singleton()->update_view();
 				}
@@ -235,7 +237,7 @@ void SceneImportSettingsDialog::_fill_material(Tree *p_tree, const Ref<Material>
 
 	Variant value;
 	if (_get_current("materials/extract", value) && (int)value != 0) {
-		String spath = base_path.get_base_dir();
+		String spath = base_path.get_basename();
 		if (_get_current("materials/extract_path", value)) {
 			String extpath = value;
 			if (!extpath.is_empty()) {
@@ -795,6 +797,7 @@ void SceneImportSettingsDialog::open_settings(const String &p_path, const String
 					defaults[E] = value;
 				}
 			}
+			_resource_importer_scene->handle_compatibility_options(defaults, config->get_value("deps", "source_file", ""));
 		}
 	}
 
@@ -1034,7 +1037,7 @@ void SceneImportSettingsDialog::_inspector_property_edited(const String &p_name)
 	}
 	if ((p_name == "use_external/enabled") || (p_name == "use_external/path") || (p_name == "use_external/fallback_path")) {
 		MaterialData &material_data = material_map[selected_id];
-		String spath = base_path.get_base_dir();
+		String spath = base_path.get_basename();
 		Variant value;
 		if (_get_current("materials/extract_path", value)) {
 			String extpath = value;

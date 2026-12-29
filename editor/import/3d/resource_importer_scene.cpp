@@ -1455,6 +1455,47 @@ Node *ResourceImporterScene::_replace_node_with_type_and_script(Node *p_node, St
 	return p_node;
 }
 
+String ResourceImporterScene::get_extract_path(const String &p_source_file, const HashMap<StringName, Variant> &p_options) {
+	const Variant *path = p_options.getptr(SNAME("materials/extract_path"));
+	if (path && !String(*path).is_empty()) {
+		return *path;
+	}
+	return p_source_file.get_basename();
+}
+
+static Error prepare_extract_directory(const String &p_source_file, const HashMap<StringName, Variant> &p_options) {
+	const bool materials = p_options.has("materials/extract") && int(p_options["materials/extract"]) != 0;
+	const bool textures = p_options.has("materials/textures") && int(p_options["materials/textures"]) == 1;
+	if (!materials && !textures) {
+		return OK;
+	}
+	const String path = ResourceImporterScene::get_extract_path(p_source_file, p_options);
+	const Error err = DirAccess::make_dir_recursive_absolute(path);
+	ERR_FAIL_COND_V_MSG(err != OK, err, vformat("Cannot create extraction directory '%s'.", path));
+	return OK;
+}
+
+// Some importers still resolve external textures when embedded images are discarded.
+static Ref<Material> material_without_textures(const Ref<Material> &p_material) {
+	Ref<Material> result = p_material;
+	List<PropertyInfo> properties;
+	p_material->get_property_list(&properties);
+	for (const PropertyInfo &property : properties) {
+		if (property.type != Variant::OBJECT || !(property.usage & PROPERTY_USAGE_STORAGE)) {
+			continue;
+		}
+		Ref<Texture2D> texture = p_material->get(property.name);
+		if (texture.is_null()) {
+			continue;
+		}
+		if (result == p_material) {
+			result = p_material->duplicate();
+		}
+		result->set(property.name, Ref<Texture2D>());
+	}
+	return result;
+}
+
 Node *ResourceImporterScene::_post_fix_node(Node *p_node, Node *p_root, HashMap<Ref<ImporterMesh>, Vector<Ref<Shape3D>>> &collision_map, Pair<PackedVector3Array, PackedInt32Array> &r_occluder_arrays, HashSet<Ref<ImporterMesh>> &r_scanned_meshes, const Dictionary &p_node_data, const Dictionary &p_material_data, const Dictionary &p_animation_data, float p_animation_fps, float p_applied_root_scale, const String &p_source_file, const HashMap<StringName, Variant> &p_options) {
 	// children first
 	for (int i = 0; i < p_node->get_child_count(); i++) {
@@ -1469,13 +1510,7 @@ Node *ResourceImporterScene::_post_fix_node(Node *p_node, Node *p_root, HashMap<
 		extract_mat = p_options["materials/extract"];
 	}
 
-	String spath = p_source_file.get_base_dir();
-	if (p_options.has("materials/extract_path")) {
-		String extpath = p_options["materials/extract_path"];
-		if (!extpath.is_empty()) {
-			spath = extpath;
-		}
-	}
+	const String spath = get_extract_path(p_source_file, p_options);
 
 	bool isroot = p_node == p_root;
 
@@ -1676,7 +1711,8 @@ Node *ResourceImporterScene::_post_fix_node(Node *p_node, Node *p_root, HashMap<
 						}
 						// Write the file if it doesn't exist, or if the user has selected to overwrite existing files.
 						if (!FileAccess::exists(file_path) || extract_mat == 2 /*overwrite*/) {
-							ResourceSaver::save(mat, file_path);
+							const bool discard_textures = p_options.has("materials/textures") && int(p_options["materials/textures"]) == 0;
+							ResourceSaver::save(discard_textures ? material_without_textures(mat) : mat, file_path);
 						}
 
 						Ref<Material> external_mat = ResourceLoader::load(file_path, "", ResourceFormatLoader::CACHE_MODE_REPLACE);
@@ -2720,9 +2756,13 @@ void ResourceImporterScene::get_import_options(const String &p_path, List<Import
 	r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, "animation/remove_immutable_tracks"), true));
 	r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, "animation/import_rest_as_RESET"), false));
 	r_options->push_back(ImportOption(PropertyInfo(Variant::STRING, "import_script/path", PROPERTY_HINT_FILE, script_ext_hint), ""));
-	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, "materials/extract", PROPERTY_HINT_ENUM, "Keep Internal,Extract Once,Extract and Overwrite"), 0));
+	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, "materials/extract", PROPERTY_HINT_ENUM, "Keep Internal,Extract Once,Extract and Overwrite", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED), 0));
+	// Values match GLTFState::HandleBinaryImageMode, shared by glTF, Blender and FBX.
+	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, "materials/textures", PROPERTY_HINT_ENUM, "Keep Internal:3,Extract Textures:1,Embed as Basis Universal:2,Discard All Textures:0", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED), 3));
 	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, "materials/extract_format", PROPERTY_HINT_ENUM, "Text (*.tres),Binary (*.res),Material (*.material)"), 0));
-	r_options->push_back(ImportOption(PropertyInfo(Variant::STRING, "materials/extract_path", PROPERTY_HINT_DIR, ""), ""));
+	// An empty stored path follows the source across moves and renames.
+	r_options->push_back(ImportOption(PropertyInfo(Variant::STRING, "materials/extract_path", PROPERTY_HINT_DIR, "placeholder:" + p_path.get_basename()), ""));
+	r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, "_relative_extract_path_supported", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), true));
 
 	r_options->push_back(ImportOption(PropertyInfo(Variant::DICTIONARY, "_subresources", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), Dictionary()));
 
@@ -2735,7 +2775,52 @@ void ResourceImporterScene::get_import_options(const String &p_path, List<Import
 	}
 }
 
-void ResourceImporterScene::handle_compatibility_options(HashMap<StringName, Variant> &p_import_params) const {
+void ResourceImporterScene::normalize_import_options(HashMap<StringName, Variant> &p_options, HashSet<StringName> *r_checked) const {
+	const StringName extract = SNAME("materials/extract");
+	const StringName textures = SNAME("materials/textures");
+	if (p_options.has(textures) && int(p_options[textures]) == 0) {
+		return; // Discard All Textures also allows material extraction.
+	}
+	if (p_options.has(extract) && int(p_options[extract]) != 0 && (!r_checked || r_checked->has(extract))) {
+		p_options[textures] = 1; // Extract Textures.
+		if (r_checked) {
+			r_checked->insert(textures);
+		}
+	}
+}
+
+void ResourceImporterScene::handle_compatibility_options(HashMap<StringName, Variant> &p_import_params, const String &p_previous_source) const {
+	// Older imports stored the generated directory as a literal path.
+	if (!p_import_params.has("_relative_extract_path_supported") && !p_previous_source.is_empty() &&
+			p_import_params.has("materials/extract_path") && String(p_import_params["materials/extract_path"]) == p_previous_source.get_basename()) {
+		p_import_params["materials/extract_path"] = "";
+	}
+	// Advanced import settings may also contain generated paths for individual materials.
+	if (!p_previous_source.is_empty() && p_import_params.has("_subresources") &&
+			p_import_params.has("materials/extract") && int(p_import_params["materials/extract"]) != 0 &&
+			(!p_import_params.has("materials/extract_path") || String(p_import_params["materials/extract_path"]).is_empty())) {
+		Dictionary subresources = p_import_params["_subresources"];
+		Dictionary materials = subresources.get("materials", Dictionary());
+		for (const KeyValue<Variant, Variant> &entry : materials) {
+			Dictionary settings = entry.value;
+			const String fallback = settings.get("use_external/fallback_path", "");
+			const String generated = p_previous_source.get_basename().path_join(String(entry.key).validate_filename());
+			if (!fallback.is_empty() && fallback.get_basename() == generated) {
+				settings.erase("use_external/path");
+				settings.erase("use_external/fallback_path");
+			}
+		}
+	}
+	if (!p_import_params.has("materials/textures")) {
+		for (const char *legacy_option : { "gltf/embedded_image_handling", "fbx/embedded_image_handling" }) {
+			if (p_import_params.has(legacy_option)) {
+				const int mode = p_import_params[legacy_option];
+				p_import_params["materials/textures"] = mode;
+				break;
+			}
+		}
+	}
+
 	for (Ref<EditorSceneFormatImporter> importer_elem : scene_importers) {
 		importer_elem->handle_compatibility_options(p_import_params);
 	}
@@ -3183,7 +3268,8 @@ Node *ResourceImporterScene::pre_import(const String &p_source_file, const HashM
 	ERR_FAIL_COND_V(importer.is_null(), nullptr);
 	ERR_FAIL_COND_V(p_options.is_empty(), nullptr);
 
-	Error err = OK;
+	Error err = prepare_extract_directory(p_source_file, p_options);
+	ERR_FAIL_COND_V(err != OK, nullptr);
 
 	Node *scene = importer->import_scene(p_source_file, EditorSceneFormatImporter::IMPORT_ANIMATION | EditorSceneFormatImporter::IMPORT_GENERATE_TANGENT_ARRAYS | EditorSceneFormatImporter::IMPORT_FORCE_DISABLE_MESH_COMPRESSION, p_options, nullptr, &err);
 	if (!scene || err != OK) {
@@ -3336,6 +3422,9 @@ Error ResourceImporterScene::import(ResourceUID::ID p_source_id, const String &p
 	}
 
 	List<String> missing_deps; // for now, not much will be done with this
+	err = prepare_extract_directory(src_path, p_options);
+	ERR_FAIL_COND_V(err != OK, err);
+
 	Node *scene = importer->import_scene(src_path, import_flags, p_options, &missing_deps, &err);
 	if (!scene || err != OK) {
 		return err;

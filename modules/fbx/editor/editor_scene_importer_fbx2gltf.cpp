@@ -101,6 +101,9 @@ Node *EditorSceneFormatImporterFBX2GLTF::import_scene(const String &p_path, uint
 	gltf.instantiate();
 	Ref<GLTFState> state;
 	state.instantiate();
+	state->set_extract_path(ResourceImporterScene::get_extract_path(p_path, p_options));
+	const int image_mode = p_options.has("materials/textures") ? int(p_options["materials/textures"]) : GLTFState::HANDLE_BINARY_IMAGE_MODE_EMBED_AS_UNCOMPRESSED;
+	state->set_handle_binary_image_mode(static_cast<GLTFState::HandleBinaryImageMode>(image_mode));
 	if (p_options.has("fbx/naming_version")) {
 		int naming_version = p_options["fbx/naming_version"];
 		gltf->set_naming_version(naming_version);

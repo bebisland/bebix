@@ -66,6 +66,9 @@ public:
 			if (checking) {
 				checked.insert(p_name);
 			}
+			if (importer.is_valid()) {
+				importer->normalize_import_options(values, checking ? &checked : nullptr);
+			}
 			return true;
 		}
 
@@ -97,6 +100,9 @@ public:
 	}
 
 	void update() {
+		if (importer.is_valid()) {
+			importer->normalize_import_options(values, checking ? &checked : nullptr);
+		}
 		notify_property_list_changed();
 	}
 };
@@ -202,7 +208,7 @@ void ImportDock::_update_options(const String &p_path, const Ref<ConfigFile> &p_
 			import_options[section_key] = p_config->get_value("params", section_key);
 		}
 		if (params->importer.is_valid()) {
-			params->importer->handle_compatibility_options(import_options);
+			params->importer->handle_compatibility_options(import_options, p_config->get_value("deps", "source_file", ""));
 		}
 	}
 
@@ -766,6 +772,7 @@ void ImportDock::_property_toggled(const StringName &p_prop, bool p_checked) {
 	} else {
 		params->checked.erase(p_prop);
 	}
+	params->update();
 }
 
 void ImportDock::_bind_methods() {
