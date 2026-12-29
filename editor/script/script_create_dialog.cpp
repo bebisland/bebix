@@ -367,27 +367,56 @@ void ScriptCreateDialog::ok_pressed() {
 	validation_panel->update();
 }
 
-void ScriptCreateDialog::_create_new() {
-	Ref<Script> scr;
+Ref<Script> ScriptCreateDialog::create_builtin_script(const String &p_base_name, const String &p_node_name) {
+	int index = language_menu->get_selected();
+	if (index < 0 || index >= ScriptServer::get_language_count() || !ScriptServer::get_language(index)->supports_builtin_mode()) {
+		index = -1;
+		for (int i = 0; i < ScriptServer::get_language_count(); i++) {
+			if (ScriptServer::get_language(i)->supports_builtin_mode()) {
+				index = i;
+				break;
+			}
+		}
+		if (index < 0) {
+			return Ref<Script>();
+		}
+		language_menu->select(index);
+	}
 
+	config(p_base_name, String("res://").path_join(p_node_name));
+	built_in->set_pressed(true);
+	_built_in_pressed();
+	// The dialog normally refreshes the templates on the next frame.
+	_update_template_menu();
+	return _make_script();
+}
+
+Ref<Script> ScriptCreateDialog::_make_script() {
 	const ScriptLanguage::ScriptTemplate sinfo = _get_current_template();
 
 	String parent_class = parent_name->get_text();
 	if (!parent_name->get_text().is_quoted() && !ClassDB::class_exists(parent_class) && !ScriptServer::is_global_class(parent_class)) {
 		// If base is a custom type, replace with script path instead.
 		const EditorData::CustomType *type = EditorNode::get_editor_data().get_custom_type_by_name(parent_class);
-		ERR_FAIL_NULL(type);
+		ERR_FAIL_NULL_V(type, Ref<Script>());
 		parent_class = "\"" + type->script->get_path() + "\"";
 	}
 
 	String class_name = file_path->get_text().get_file().get_basename();
-	scr = ScriptServer::get_language(language_menu->get_selected())->make_template(sinfo.content, class_name, parent_class);
-
-	if (is_built_in) {
+	Ref<Script> scr = language->make_template(sinfo.content, class_name, parent_class);
+	if (scr.is_valid() && is_built_in) {
 		scr->set_name(built_in_name->get_text());
 		// Make sure the script is compiled to make its type recognizable.
 		scr->reload();
-	} else {
+	}
+	return scr;
+}
+
+void ScriptCreateDialog::_create_new() {
+	Ref<Script> scr = _make_script();
+	ERR_FAIL_COND(scr.is_null());
+
+	if (!is_built_in) {
 		String lpath = ProjectSettings::get_singleton()->localize_path(file_path->get_text());
 		scr->set_path(lpath);
 		Error err = ResourceSaver::save(scr, lpath, ResourceSaver::FLAG_CHANGE_PATH);

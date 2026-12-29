@@ -193,6 +193,9 @@ void EditorResourcePicker::_update_resource() {
 
 	assign_button->set_disabled(!editable && edited_resource.is_null());
 	quick_load_button->set_visible(editable && edited_resource.is_null());
+	if (quick_create_button) {
+		quick_create_button->set_visible(quick_load_button->is_visible());
+	}
 }
 
 void EditorResourcePicker::_update_resource_preview(const String &p_path, const Ref<Texture2D> &p_preview, const Ref<Texture2D> &p_small_preview, ObjectID p_obj) {
@@ -1309,6 +1312,9 @@ void EditorResourcePicker::set_editable(bool p_editable) {
 	editable = p_editable;
 	assign_button->set_disabled(!editable && edited_resource.is_null());
 	quick_load_button->set_visible(editable && edited_resource.is_null());
+	if (quick_create_button) {
+		quick_create_button->set_visible(quick_load_button->is_visible());
+	}
 	edit_button->set_visible(editable);
 }
 
@@ -1600,6 +1606,27 @@ EditorResourcePicker::EditorResourcePicker(bool p_hide_assign_button_controls) {
 }
 
 // EditorScriptPicker
+
+EditorScriptPicker::EditorScriptPicker() {
+	quick_create_button = memnew(Button);
+	quick_create_button->set_theme_type_variation(SNAME("EditorInspectorFlatButton"));
+	quick_create_button->set_tooltip_text(TTRC("Attach Built-in Script"));
+	add_child(quick_create_button);
+	move_child(quick_create_button, get_quick_load_button()->get_index());
+	quick_create_button->connect(SceneStringName(pressed), callable_mp(this, &EditorScriptPicker::_create_builtin_script));
+}
+
+void EditorScriptPicker::_notification(int p_what) {
+	if (p_what == NOTIFICATION_THEME_CHANGED) {
+		quick_create_button->set_button_icon(get_editor_theme_icon(SNAME("ScriptCreate")));
+	}
+}
+
+void EditorScriptPicker::_create_builtin_script() {
+	if (script_owner && is_editable() && get_edited_resource().is_null()) {
+		SceneTreeDock::get_singleton()->attach_builtin_script(script_owner);
+	}
+}
 
 void EditorScriptPicker::set_create_options(Object *p_menu_node) {
 	PopupMenu *menu_node = Object::cast_to<PopupMenu>(p_menu_node);

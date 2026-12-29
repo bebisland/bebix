@@ -2716,9 +2716,26 @@ void SceneTreeDock::_do_reparent(Node *p_new_parent, int p_position_in_parent, V
 }
 
 void SceneTreeDock::_script_created(Ref<Script> p_script) {
-	const List<Node *> &selection = editor_selection->get_top_selected_node_list();
+	_attach_script(p_script, editor_selection->get_top_selected_node_list());
+}
 
-	if (selection.is_empty()) {
+void SceneTreeDock::attach_builtin_script(Node *p_node) {
+	if (!profile_allow_script_editing || !edited_scene || Ref<Script>(p_node->get_script()).is_valid() || p_node->has_meta(SceneStringName(_custom_type_script))) {
+		return;
+	}
+
+	Ref<Script> script = script_create_dialog->create_builtin_script(p_node->get_class(), p_node->get_name());
+	if (script.is_null()) {
+		EditorNode::get_singleton()->show_warning(TTR("Could not create a built-in script. Check that a language supporting built-in scripts is available."));
+		return;
+	}
+	List<Node *> nodes;
+	nodes.push_back(p_node);
+	_attach_script(script, nodes);
+}
+
+void SceneTreeDock::_attach_script(Ref<Script> p_script, const List<Node *> &p_nodes) {
+	if (p_nodes.is_empty()) {
 		return;
 	}
 
@@ -2727,8 +2744,8 @@ void SceneTreeDock::_script_created(Ref<Script> p_script) {
 	}
 
 	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Attach Script"), UndoRedo::MERGE_DISABLE, selection.front()->get());
-	for (Node *E : selection) {
+	undo_redo->create_action(TTR("Attach Script"), UndoRedo::MERGE_DISABLE, p_nodes.front()->get());
+	for (Node *E : p_nodes) {
 		Ref<Script> existing = E->get_script();
 		undo_redo->add_do_method(InspectorDock::get_singleton(), "store_script_properties", E);
 		undo_redo->add_undo_method(InspectorDock::get_singleton(), "store_script_properties", E);

@@ -105,6 +105,7 @@ class ScriptCreateDialog : public ConfirmationDialog {
 	void _create();
 	void _browse_class_in_tree();
 	virtual void ok_pressed() override;
+	Ref<Script> _make_script();
 	void _create_new();
 	void _load_exist();
 	void _update_template_menu();
@@ -120,6 +121,7 @@ protected:
 	static void _bind_methods();
 
 public:
+	Ref<Script> create_builtin_script(const String &p_base_name, const String &p_node_name);
 	void config(const String &p_base_name, const String &p_base_path, bool p_built_in_enabled = true, bool p_load_enabled = true);
 	void set_inheritance_base_type(const String &p_base);
 	ScriptCreateDialog();

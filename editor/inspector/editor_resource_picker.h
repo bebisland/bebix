@@ -126,6 +126,8 @@ class EditorResourcePicker : public HBoxContainer {
 	Ref<Resource> _has_parent_resource();
 
 protected:
+	Button *quick_create_button = nullptr;
+	Button *get_quick_load_button() const { return quick_load_button; }
 	virtual void _update_resource();
 
 	Button *get_assign_button() { return assign_button; }
@@ -176,6 +178,8 @@ class EditorScriptPicker : public EditorResourcePicker {
 	};
 
 	Node *script_owner = nullptr;
+	void _create_builtin_script();
+	void _notification(int p_what);
 
 protected:
 	static void _bind_methods();
@@ -186,6 +190,7 @@ public:
 
 	void set_script_owner(Node *p_owner);
 	Node *get_script_owner() const;
+	EditorScriptPicker();
 };
 
 class EditorShaderPicker : public EditorResourcePicker {

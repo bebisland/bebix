@@ -233,6 +233,7 @@ class SceneTreeDock : public EditorDock {
 	void _node_selected();
 	void _node_renamed();
 	void _script_created(Ref<Script> p_script);
+	void _attach_script(Ref<Script> p_script, const List<Node *> &p_nodes);
 	void _shader_created(Ref<Shader> p_shader);
 	void _script_creation_closed();
 	void _shader_creation_closed();
@@ -383,6 +384,7 @@ public:
 
 	void attach_script_to_selected(bool p_extend);
 	void open_script_dialog(Node *p_for_node, bool p_extend);
+	void attach_builtin_script(Node *p_node);
 
 	void attach_shader_to_selected(int p_preferred_mode = -1);
 	void open_shader_dialog(const Ref<ShaderMaterial> &p_for_material, int p_preferred_mode = -1);
