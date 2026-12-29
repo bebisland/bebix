@@ -3705,7 +3705,7 @@ Node3DEditor::Node3DEditor() {
 #ifndef BEBIX
 	ED_SHORTCUT("spatial_editor/vertex_snap", TTRC("Vertex Snap"), Key::B);
 #else
-	ED_SHORTCUT_ARRAY("spatial_editor/vertex_snap", TTRC("Vertex Snap"), { int32_t(Key::V), int32_t(Key::B) });
+	ED_SHORTCUT("spatial_editor/vertex_snap", TTRC("Vertex Snap"), Key::V);
 #endif // BEBIX
 	_update_vertex_snap_tooltips();
 
