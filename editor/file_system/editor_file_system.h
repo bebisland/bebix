@@ -185,6 +185,8 @@ class EditorFileSystem : public Node {
 	SafeFlag filesystem_changed_queued;
 	bool scanning = false;
 	bool importing = false;
+	HashSet<String> pending_reimports;
+	void _flush_pending_reimports();
 	bool first_scan = true;
 	bool scan_changes_pending = false;
 	float scan_total;

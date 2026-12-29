@@ -1765,6 +1765,11 @@ void EditorFileSystem::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_PROCESS: {
+			// Import progress can pump another frame while a scan is finishing.
+			// Keep the current filesystem alive until the import releases its file entries.
+			if (importing) {
+				break;
+			}
 			if (use_threads) {
 				/** This hack exists because of the EditorProgress nature
 				 *  of processing events recursively. This needs to be rewritten
@@ -3258,6 +3263,11 @@ void EditorFileSystem::_queue_refresh_filesystem() {
 }
 
 void EditorFileSystem::_refresh_filesystem() {
+	if (importing) {
+		refresh_queued = false;
+		_queue_refresh_filesystem();
+		return;
+	}
 	for (const ObjectID &id : folders_to_sort) {
 		EditorFileSystemDirectory *dir = ObjectDB::get_instance<EditorFileSystemDirectory>(id);
 		if (dir) {
@@ -3281,8 +3291,36 @@ void EditorFileSystem::_reimport_thread(uint32_t p_index, ImportThreadData *p_im
 	p_import_data->imported_sem->post();
 }
 
+void EditorFileSystem::_flush_pending_reimports() {
+	if (importing || is_scanning() || thread.is_started()) {
+		get_tree()->connect(SNAME("process_frame"), callable_mp(this, &EditorFileSystem::_flush_pending_reimports), CONNECT_ONE_SHOT);
+		return;
+	}
+	Vector<String> files;
+	for (const String &file : pending_reimports) {
+		const String path = ResourceUID::ensure_path_nocheck(file);
+		EditorFileSystemDirectory *dir = nullptr;
+		int index = -1;
+		if (!path.is_empty() && _find_file(path, &dir, index) && FileAccess::exists(path)) {
+			files.push_back(path);
+		}
+	}
+	pending_reimports.clear();
+	if (!files.is_empty()) {
+		reimport_files(files);
+	}
+}
+
 void EditorFileSystem::reimport_files(const Vector<String> &p_files) {
-	ERR_FAIL_COND_MSG(importing, "Attempted to call reimport_files() recursively, this is not allowed.");
+	if (importing) {
+		if (pending_reimports.is_empty() && !p_files.is_empty()) {
+			get_tree()->connect(SNAME("process_frame"), callable_mp(this, &EditorFileSystem::_flush_pending_reimports), CONNECT_ONE_SHOT);
+		}
+		for (const String &file : p_files) {
+			pending_reimports.insert(file);
+		}
+		return;
+	}
 	importing = true;
 
 	Vector<String> reloads;
@@ -3455,8 +3493,6 @@ void EditorFileSystem::reimport_files(const Vector<String> &p_files) {
 	OS::get_singleton()->set_low_processor_usage_mode(old_low_processor_usage_mode);
 	DisplayServer::get_singleton()->window_set_vsync_mode(old_vsync_mode);
 
-	importing = false;
-
 	ep = memnew(EditorProgress("reimport", TTR("(Re)Importing Assets"), p_files.size()));
 	ep->step(TTR("Executing post-reimport operations..."), 0, true);
 	if (!is_scanning()) {
@@ -3464,6 +3500,7 @@ void EditorFileSystem::reimport_files(const Vector<String> &p_files) {
 	}
 	emit_signal(SNAME("resources_reimported"), reloads);
 	memdelete(ep);
+	importing = false;
 }
 
 Error EditorFileSystem::reimport_append(const String &p_file, const HashMap<StringName, Variant> &p_custom_options, const String &p_custom_importer, Variant p_generator_parameters) {
