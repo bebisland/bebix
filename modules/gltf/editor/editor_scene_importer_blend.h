@@ -96,10 +96,9 @@ class EditorFileSystemImportFormatSupportQueryBlend : public EditorFileSystemImp
 	Label *path_status = nullptr;
 	bool confirmed = false;
 
-	String auto_detected_path;
 	void _validate_path(String p_path);
 
-	bool _autodetect_path();
+	String _autodetect_path();
 
 	void _path_confirmed();
 

@@ -460,11 +460,7 @@ void EditorFileSystemImportFormatSupportQueryBlend::_validate_path(String p_path
 	} else {
 		if (_test_blender_path(p_path, &error)) {
 			success = true;
-			if (auto_detected_path == p_path) {
-				error = TTR("Path to Blender executable is valid (Autodetected).");
-			} else {
-				error = TTR("Path to Blender executable is valid.");
-			}
+			error = TTR("Path to Blender executable is valid.");
 		}
 	}
 
@@ -479,10 +475,7 @@ void EditorFileSystemImportFormatSupportQueryBlend::_validate_path(String p_path
 	}
 }
 
-bool EditorFileSystemImportFormatSupportQueryBlend::_autodetect_path() {
-	// Autodetect
-	auto_detected_path = "";
-
+String EditorFileSystemImportFormatSupportQueryBlend::_autodetect_path() {
 #if defined(MACOS_ENABLED)
 	Vector<String> find_paths = {
 		"/opt/homebrew/bin/blender",
@@ -527,12 +520,11 @@ bool EditorFileSystemImportFormatSupportQueryBlend::_autodetect_path() {
 
 	for (const String &find_path : find_paths) {
 		if (_test_blender_path(find_path)) {
-			auto_detected_path = find_path;
-			return true;
+			return find_path;
 		}
 	}
 
-	return false;
+	return String();
 }
 
 void EditorFileSystemImportFormatSupportQueryBlend::_path_confirmed() {
@@ -556,6 +548,18 @@ void EditorFileSystemImportFormatSupportQueryBlend::_update_icons() {
 }
 
 bool EditorFileSystemImportFormatSupportQueryBlend::query() {
+	const String path = EDITOR_GET("filesystem/import/blender/blender_path");
+	if (!path.is_empty() && _test_blender_path(path)) {
+		return false;
+	}
+
+	const String detected_path = _autodetect_path();
+	if (!detected_path.is_empty()) {
+		EditorSettings::get_singleton()->set("filesystem/import/blender/blender_path", detected_path);
+		EditorSettings::get_singleton()->save();
+		return false;
+	}
+
 	ERR_FAIL_COND_V_MSG(DisplayServer::get_singleton()->get_name() == "headless", true, "Blender path is invalid or not set, check your Editor Settings. Cannot configure blender path in headless mode.");
 
 	if (!configure_blender_dialog) {
@@ -614,12 +618,6 @@ bool EditorFileSystemImportFormatSupportQueryBlend::query() {
 		// This is a hack because we can't rely on notifications here as we don't receive them.
 		// Usually, we only have to wait for `NOTIFICATION_THEME_CHANGED` to update the icons.
 		callable_mp(this, &EditorFileSystemImportFormatSupportQueryBlend::_update_icons).call_deferred();
-	}
-
-	String path = EDITOR_GET("filesystem/import/blender/blender_path");
-
-	if (path.is_empty() && _autodetect_path()) {
-		path = auto_detected_path;
 	}
 
 	blender_path->set_text(path);
