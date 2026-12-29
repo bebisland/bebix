@@ -4105,18 +4105,9 @@ void Node3DEditorViewport::_draw() {
 	}
 
 	if ((vertex_snap_mode || vertex_snap_dragging) && vertex_snap_has_source) {
-		const auto draw_vertex_handle = [&](const Vector3 &p_vertex, const StringName &p_icon) {
-			if (camera->is_position_behind(p_vertex)) {
-				return;
-			}
-			const Ref<Texture2D> icon = get_editor_theme_icon(p_icon);
-			if (icon.is_null()) {
-				return;
-			}
-			const Vector2 screen_pos = camera->unproject_position(p_vertex);
-			const float opacity = _is_vertex_occluded(p_vertex, screen_pos) ? 0.3f : 1.0f;
-			surface->draw_texture(icon, screen_pos - icon->get_size() * 0.5f, Color(1, 1, 1, opacity));
-		};
+		const float circle_radius = 6.0f * EDSCALE;
+		const float outline_width = 2.0f * EDSCALE;
+		const float occluded_alpha = 0.30f;
 
 		Vector3 source_display = vertex_snap_source;
 		if (vertex_snap_dragging) {
@@ -4129,10 +4120,20 @@ void Node3DEditorViewport::_draw() {
 			}
 		}
 
-		if (vertex_snap_dragging && vertex_snap_has_target) {
-			draw_vertex_handle(vertex_snap_target, SNAME("EditorHandleAdd"));
-		} else {
-			draw_vertex_handle(source_display, SNAME("Editor3DHandle"));
+		if (!camera->is_position_behind(source_display)) {
+			Vector2 screen_pos = camera->unproject_position(source_display);
+			bool occluded = _is_vertex_occluded(source_display, screen_pos);
+			float alpha = occluded ? occluded_alpha : 1.0f;
+			surface->draw_circle(screen_pos, circle_radius + outline_width, Color(0, 0, 0, 0.6 * alpha), true, -1.0, true);
+			surface->draw_circle(screen_pos, circle_radius, Color(1, 1, 0, alpha), true, -1.0, true);
+		}
+
+		if (vertex_snap_dragging && vertex_snap_has_target && !camera->is_position_behind(vertex_snap_target)) {
+			Vector2 screen_pos = camera->unproject_position(vertex_snap_target);
+			bool occluded = _is_vertex_occluded(vertex_snap_target, screen_pos);
+			float alpha = occluded ? occluded_alpha : 1.0f;
+			surface->draw_circle(screen_pos, circle_radius + outline_width, Color(0, 0, 0, 0.6 * alpha), true, -1.0, true);
+			surface->draw_circle(screen_pos, circle_radius, Color(0, 1, 0, alpha), true, -1.0, true);
 		}
 	}
 
