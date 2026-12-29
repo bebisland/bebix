@@ -5724,11 +5724,9 @@ Node *Node3DEditorViewport::_sanitize_preview_node(Node *p_node) const {
 	return p_node;
 }
 
-void Node3DEditorViewport::_create_preview_node(const Vector<String> &files) const {
+void Node3DEditorViewport::_create_preview_node(const Vector<Ref<Resource>> &p_resources) const {
 	bool add_preview = false;
-	for (const String &path : files) {
-		Ref<Resource> res = ResourceLoader::load(path);
-		ERR_CONTINUE(res.is_null());
+	for (const Ref<Resource> &res : p_resources) {
 
 		Ref<PackedScene> scene = res;
 		if (scene.is_valid()) {
@@ -6256,6 +6254,7 @@ bool Node3DEditorViewport::can_drop_data_fw(const Point2 &p_point, const Variant
 	String error_message;
 
 	StringName script_node_type;
+	Vector<Ref<Resource>> preview_resources;
 
 	// Check if at least one of the dragged files is a mesh, material, texture, or scene.
 	for (int i = 0; i < files.size(); i++) {
@@ -6272,6 +6271,7 @@ bool Node3DEditorViewport::can_drop_data_fw(const Point2 &p_point, const Variant
 			if (res.is_null()) {
 				continue;
 			}
+			preview_resources.push_back(res);
 			Ref<PackedScene> scn = res;
 			Ref<Mesh> mesh = res;
 			Ref<Material> mat = res;
@@ -6354,7 +6354,7 @@ bool Node3DEditorViewport::can_drop_data_fw(const Point2 &p_point, const Variant
 
 	// Only droppable file(s), on first frame, will make it to this point.
 	// Hence it is a good place to create the previews and tooltips.
-	_create_preview_node(files);
+	_create_preview_node(preview_resources);
 	preview_node->hide();
 
 	String desc = "[ul]" +

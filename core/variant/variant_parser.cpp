@@ -57,6 +57,39 @@ char32_t VariantParser::Stream::get_char() {
 	return get_char();
 }
 
+// Older text resources can contain millions of decimal bytes. Consume complete
+// ", 123" entries already buffered and leave all other syntax to the tokenizer.
+Error VariantParser::Stream::read_byte_array_chunk(Vector<uint8_t> &r_bytes) {
+	uint8_t bytes[READAHEAD_SIZE / 2];
+	int count = 0;
+	while (saved == ',' && readahead_pointer + 5 <= readahead_filled) {
+		uint32_t pos = readahead_pointer;
+		if (readahead_buffer[pos] == ' ') {
+			pos++;
+		}
+		if (!is_digit(readahead_buffer[pos])) {
+			break;
+		}
+		int value = readahead_buffer[pos++] - '0';
+		for (int digit = 1; digit < 3 && is_digit(readahead_buffer[pos]); digit++) {
+			value = value * 10 + (readahead_buffer[pos++] - '0');
+		}
+		const char32_t delimiter = readahead_buffer[pos];
+		if (value > 255 || (delimiter != ',' && delimiter != ')')) {
+			break;
+		}
+		bytes[count++] = uint8_t(value);
+		saved = delimiter;
+		readahead_pointer = pos + 1;
+	}
+	if (count > 0) {
+		const int64_t offset = r_bytes.size();
+		RETURN_IF_ERROR(r_bytes.resize(offset + count));
+		memcpy(r_bytes.ptrw() + offset, bytes, count);
+	}
+	return OK;
+}
+
 bool VariantParser::Stream::is_eof() const {
 	if (readahead_enabled) {
 		return eof;
@@ -650,6 +683,7 @@ Error VariantParser::_parse_byte_array(Stream *p_stream, Vector<uint8_t> &r_cons
 			}
 
 			r_construct.push_back(token.value);
+			RETURN_IF_ERROR(p_stream->read_byte_array_chunk(r_construct));
 
 			get_token(p_stream, token, r_line, r_err_str);
 

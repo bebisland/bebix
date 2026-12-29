@@ -1460,13 +1460,26 @@ String ResourceImporterScene::get_extract_path(const String &p_source_file, cons
 	if (path && !String(*path).is_empty()) {
 		return *path;
 	}
+	if (p_source_file.has_extension("blend")) {
+		const String cache = ResourceFormatImporter::get_singleton()->get_import_base_path(p_source_file) + ".texture_dir";
+		if (FileAccess::exists(cache)) {
+			const String relative = FileAccess::get_file_as_string(cache);
+			if (!relative.is_empty() && relative.is_relative_path() && !relative.split("/").has("..")) {
+				const String directory = String("res://").path_join(relative).simplify_path();
+				if (DirAccess::dir_exists_absolute(directory)) {
+					return directory;
+				}
+			}
+		}
+	}
 	return p_source_file.get_basename();
 }
 
 static Error prepare_extract_directory(const String &p_source_file, const HashMap<StringName, Variant> &p_options) {
 	const bool materials = p_options.has("materials/extract") && int(p_options["materials/extract"]) != 0;
 	const bool textures = p_options.has("materials/textures") && int(p_options["materials/textures"]) == 1;
-	if (!materials && !textures) {
+	// Blender determines and creates its output directory after inspecting the source images.
+	if ((!materials && !textures) || p_source_file.has_extension("blend")) {
 		return OK;
 	}
 	const String path = ResourceImporterScene::get_extract_path(p_source_file, p_options);
@@ -1496,10 +1509,10 @@ static Ref<Material> material_without_textures(const Ref<Material> &p_material) 
 	return result;
 }
 
-Node *ResourceImporterScene::_post_fix_node(Node *p_node, Node *p_root, HashMap<Ref<ImporterMesh>, Vector<Ref<Shape3D>>> &collision_map, Pair<PackedVector3Array, PackedInt32Array> &r_occluder_arrays, HashSet<Ref<ImporterMesh>> &r_scanned_meshes, const Dictionary &p_node_data, const Dictionary &p_material_data, const Dictionary &p_animation_data, float p_animation_fps, float p_applied_root_scale, const String &p_source_file, const HashMap<StringName, Variant> &p_options) {
+Node *ResourceImporterScene::_post_fix_node(Node *p_node, Node *p_root, HashMap<Ref<ImporterMesh>, Vector<Ref<Shape3D>>> &collision_map, Pair<PackedVector3Array, PackedInt32Array> &r_occluder_arrays, HashSet<Ref<ImporterMesh>> &r_scanned_meshes, const Dictionary &p_node_data, const Dictionary &p_material_data, const Dictionary &p_animation_data, float p_animation_fps, float p_applied_root_scale, const String &p_extract_path, const HashMap<StringName, Variant> &p_options) {
 	// children first
 	for (int i = 0; i < p_node->get_child_count(); i++) {
-		Node *r = _post_fix_node(p_node->get_child(i), p_root, collision_map, r_occluder_arrays, r_scanned_meshes, p_node_data, p_material_data, p_animation_data, p_animation_fps, p_applied_root_scale, p_source_file, p_options);
+		Node *r = _post_fix_node(p_node->get_child(i), p_root, collision_map, r_occluder_arrays, r_scanned_meshes, p_node_data, p_material_data, p_animation_data, p_animation_fps, p_applied_root_scale, p_extract_path, p_options);
 		if (!r) {
 			i--; //was erased
 		}
@@ -1509,8 +1522,6 @@ Node *ResourceImporterScene::_post_fix_node(Node *p_node, Node *p_root, HashMap<
 	if (p_options.has("materials/extract")) {
 		extract_mat = p_options["materials/extract"];
 	}
-
-	const String spath = get_extract_path(p_source_file, p_options);
 
 	bool isroot = p_node == p_root;
 
@@ -1703,7 +1714,7 @@ Node *ResourceImporterScene::_post_fix_node(Node *p_node, Node *p_root, HashMap<
 						// If no file path was specified, generate one based on the material name and the selected format.
 						if (file_path.is_empty()) {
 							const String ext = material_extension[p_options.has("materials/extract_format") ? (int)p_options["materials/extract_format"] : 0];
-							file_path = spath.path_join(mat_id.validate_filename() + ext);
+							file_path = p_extract_path.path_join(mat_id.validate_filename() + ext);
 							const String uid_path = ResourceUID::path_to_uid(file_path);
 							matdata["use_external/enabled"] = true;
 							matdata["use_external/path"] = uid_path;
@@ -2757,11 +2768,16 @@ void ResourceImporterScene::get_import_options(const String &p_path, List<Import
 	r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, "animation/import_rest_as_RESET"), false));
 	r_options->push_back(ImportOption(PropertyInfo(Variant::STRING, "import_script/path", PROPERTY_HINT_FILE, script_ext_hint), ""));
 	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, "materials/extract", PROPERTY_HINT_ENUM, "Keep Internal,Extract Once,Extract and Overwrite", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED), 0));
-	// Values match GLTFState::HandleBinaryImageMode, shared by glTF, Blender and FBX.
-	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, "materials/textures", PROPERTY_HINT_ENUM, "Keep Internal:3,Extract Textures:1,Embed as Basis Universal:2,Discard All Textures:0", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED), 3));
+	// Modes 0 through 3 match GLTFState::HandleBinaryImageMode.
+	const bool is_blend = p_path.has_extension("blend");
+	String texture_modes = "Keep Internal:3,Extract Textures:1,Embed as Basis Universal:2,Discard All Textures:0";
+	if (is_blend) {
+		texture_modes = "Use Relative Files:" + itos(TEXTURES_USE_RELATIVE_FILES) + "," + texture_modes;
+	}
+	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, "materials/textures", PROPERTY_HINT_ENUM, texture_modes, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED), is_blend ? TEXTURES_USE_RELATIVE_FILES : 3));
 	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, "materials/extract_format", PROPERTY_HINT_ENUM, "Text (*.tres),Binary (*.res),Material (*.material)"), 0));
 	// An empty stored path follows the source across moves and renames.
-	r_options->push_back(ImportOption(PropertyInfo(Variant::STRING, "materials/extract_path", PROPERTY_HINT_DIR, "placeholder:" + p_path.get_basename()), ""));
+	r_options->push_back(ImportOption(PropertyInfo(Variant::STRING, "materials/extract_path", PROPERTY_HINT_DIR, "placeholder:" + get_extract_path(p_path, {})), ""));
 	r_options->push_back(ImportOption(PropertyInfo(Variant::BOOL, "_relative_extract_path_supported", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), true));
 
 	r_options->push_back(ImportOption(PropertyInfo(Variant::DICTIONARY, "_subresources", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), Dictionary()));
@@ -2778,8 +2794,11 @@ void ResourceImporterScene::get_import_options(const String &p_path, List<Import
 void ResourceImporterScene::normalize_import_options(HashMap<StringName, Variant> &p_options, HashSet<StringName> *r_checked) const {
 	const StringName extract = SNAME("materials/extract");
 	const StringName textures = SNAME("materials/textures");
-	if (p_options.has(textures) && int(p_options[textures]) == 0) {
-		return; // Discard All Textures also allows material extraction.
+	if (p_options.has(textures)) {
+		const int mode = p_options[textures];
+		if (mode == 0 || mode == TEXTURES_USE_RELATIVE_FILES) {
+			return; // Discarding or referencing existing textures requires no extraction.
+		}
 	}
 	if (p_options.has(extract) && int(p_options[extract]) != 0 && (!r_checked || r_checked->has(extract))) {
 		p_options[textures] = 1; // Extract Textures.
@@ -3491,7 +3510,7 @@ Error ResourceImporterScene::import(ResourceUID::ID p_source_id, const String &p
 	}
 	bool remove_immutable_tracks = p_options.has("animation/remove_immutable_tracks") ? (bool)p_options["animation/remove_immutable_tracks"] : true;
 	_pre_fix_animations(scene, scene, node_data, animation_data, fps);
-	_post_fix_node(scene, scene, collision_map, occluder_arrays, scanned_meshes, node_data, material_data, animation_data, fps, apply_root ? root_scale : 1.0, p_source_file, p_options);
+	_post_fix_node(scene, scene, collision_map, occluder_arrays, scanned_meshes, node_data, material_data, animation_data, fps, apply_root ? root_scale : 1.0, get_extract_path(p_source_file, p_options), p_options);
 	_post_fix_animations(scene, scene, node_data, animation_data, fps, remove_immutable_tracks);
 
 	String root_type = p_options["nodes/root_type"];

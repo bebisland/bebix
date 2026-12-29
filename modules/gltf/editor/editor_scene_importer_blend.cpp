@@ -133,7 +133,8 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 #endif
 
 	const String blend_basename = p_path.get_file().get_basename();
-	const int image_mode = p_options.has("materials/textures") ? int(p_options["materials/textures"]) : GLTFState::HANDLE_BINARY_IMAGE_MODE_EMBED_AS_UNCOMPRESSED;
+	const int image_mode = p_options.has("materials/textures") ? int(p_options["materials/textures"]) : ResourceImporterScene::TEXTURES_USE_RELATIVE_FILES;
+	const bool use_relative_files = image_mode == ResourceImporterScene::TEXTURES_USE_RELATIVE_FILES;
 	const bool extract_textures = image_mode == GLTFState::HANDLE_BINARY_IMAGE_MODE_EXTRACT_TEXTURES;
 	const String sink = ProjectSettings::get_singleton()->get_imported_files_path().path_join(
 			vformat("%s-%s.%s", blend_basename, p_path.md5_text(), extract_textures ? "gltf" : "glb"));
@@ -310,8 +311,14 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 		parameters_map["export_apply"] = false;
 	}
 
-	const String extract_path = ResourceImporterScene::get_extract_path(p_path, p_options);
-	request_options["unpack_path"] = unpack_original_images ? ProjectSettings::get_singleton()->globalize_path(extract_path) : String();
+	ProjectSettings *project = ProjectSettings::get_singleton();
+	const String extract_path = p_options.has("materials/extract_path") ? String(p_options["materials/extract_path"]) : String();
+	request_options["extract_path"] = extract_path.is_empty() ? String() : project->globalize_path(extract_path);
+	request_options["extract"] = extract_textures || (p_options.has("materials/extract") && int(p_options["materials/extract"]) != 0);
+	request_options["unpack"] = unpack_original_images;
+	request_options["use_relative"] = use_relative_files;
+	request_options["project_root"] = project->globalize_path("res://");
+	request_options["folder_cache"] = project->globalize_path(ResourceFormatImporter::get_singleton()->get_import_base_path(p_path) + ".texture_dir");
 	request_options["path"] = source_global;
 	request_options["gltf_options"] = parameters_map;
 
@@ -331,7 +338,7 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 	gltf.instantiate();
 	Ref<GLTFState> state;
 	state.instantiate();
-	state->set_handle_binary_image_mode(static_cast<GLTFState::HandleBinaryImageMode>(image_mode));
+	state->set_handle_binary_image_mode(use_relative_files ? GLTFState::HANDLE_BINARY_IMAGE_MODE_EMBED_AS_UNCOMPRESSED : static_cast<GLTFState::HandleBinaryImageMode>(image_mode));
 
 	if (p_options.has("gltf/naming_version")) {
 		int naming_version = p_options["gltf/naming_version"];
@@ -345,7 +352,7 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 		state->set_import_as_skeleton_bones(true);
 	}
 	state->set_scene_name(blend_basename);
-	state->set_extract_path(extract_path);
+	state->set_extract_path(ResourceImporterScene::get_extract_path(p_path, p_options));
 	state->set_extract_prefix(blend_basename);
 	err = gltf->append_from_file(sink, state, p_flags, sink.get_base_dir());
 	if (err != OK) {

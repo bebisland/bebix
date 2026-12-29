@@ -53,6 +53,7 @@ public:
 		char32_t saved = 0;
 
 		char32_t get_char();
+		Error read_byte_array_chunk(Vector<uint8_t> &r_bytes);
 		virtual bool is_utf8() const = 0;
 		bool is_eof() const;
 

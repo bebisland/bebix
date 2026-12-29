@@ -237,7 +237,7 @@ void SceneImportSettingsDialog::_fill_material(Tree *p_tree, const Ref<Material>
 
 	Variant value;
 	if (_get_current("materials/extract", value) && (int)value != 0) {
-		String spath = base_path.get_basename();
+		String spath = ResourceImporterScene::get_extract_path(base_path, defaults);
 		if (_get_current("materials/extract_path", value)) {
 			String extpath = value;
 			if (!extpath.is_empty()) {
@@ -1037,7 +1037,7 @@ void SceneImportSettingsDialog::_inspector_property_edited(const String &p_name)
 	}
 	if ((p_name == "use_external/enabled") || (p_name == "use_external/path") || (p_name == "use_external/fallback_path")) {
 		MaterialData &material_data = material_map[selected_id];
-		String spath = base_path.get_basename();
+		String spath = ResourceImporterScene::get_extract_path(base_path, defaults);
 		Variant value;
 		if (_get_current("materials/extract_path", value)) {
 			String extpath = value;

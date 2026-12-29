@@ -38,7 +38,7 @@
 #include "editor/file_system/editor_file_system.h"
 #include "editor/settings/editor_settings.h"
 
-static constexpr char PYTHON_UNPACK_IMAGES[] = R"(
+static constexpr char PYTHON_EXPORT_HELPERS[] = R"(
 def unpack_images(directory):
   if not directory:
     return
@@ -58,49 +58,112 @@ def unpack_images(directory):
         output.write(image.packed_file.data)
     image.unpack(method='REMOVE')
     image.filepath = path
+
+def export_blend(opts):
+  import bpy, os, sys
+  from urllib.parse import quote
+  bpy.ops.wm.open_mainfile(filepath=opts['path'])
+  root = os.path.realpath(opts['project_root'])
+  def relative_file(source):
+    if not source or source.source != 'FILE' or source.packed_file or not source.filepath.startswith('//'):
+      return None
+    path = os.path.normpath(bpy.path.abspath(source.filepath, library=source.library))
+    try:
+      if os.path.commonpath([root, os.path.realpath(path)]) == root and os.path.isfile(path):
+        return path
+    except ValueError:
+      pass
+    return None
+
+  # Record the source layout before unpacking or converting any images.
+  files = {relative_file(image) for image in bpy.data.images
+           if image.source == 'FILE' and not image.packed_file and image.filepath.startswith('//')}
+  folders = {os.path.dirname(path) for path in files} if None not in files else set()
+  common = folders.pop() if len(files) > 1 and len(folders) == 1 else ''
+  with open(opts['folder_cache'], 'w', encoding='utf-8') as cache:
+    if common:
+      cache.write(os.path.relpath(common, root).replace(os.sep, '/'))
+  directory = opts['extract_path'] or common or os.path.splitext(opts['path'])[0]
+  if opts['extract']:
+    os.makedirs(directory, exist_ok=True)
+  if opts['unpack']:
+    unpack_images(directory)
+  options = opts['gltf_options']
+  if not opts['use_relative']:
+    bpy.ops.export_scene.gltf(**options)
+    return
+
+  def reference_file(image, path):
+    relative = os.path.relpath(path, os.path.dirname(options['filepath']))
+    image.uri = quote(relative.replace(os.sep, '/'))
+    image.buffer_view = None
+    image.mime_type = None
+
+  class RelativeImages:
+    def __init__(self):
+      self.roughness_files = {}
+
+    def gather_image_hook(self, image, export_image, *args):
+      try:
+        source = export_image.blender_image(args[-1])
+      except TypeError:
+        source = export_image.blender_image()
+      path = relative_file(source)
+      if path:
+        reference_file(image, path)
+        return
+      # Blender pads a standalone roughness map with a white metallic channel.
+      fills = export_image.fills
+      if set(fills) == {1, 2} and getattr(fills[1], 'src_chan', None) == 1 and type(fills[2]).__name__ == 'FillWhite':
+        path = relative_file(fills[1].image)
+        if path:
+          self.roughness_files[id(image)] = path
+
+    def gather_material_hook(self, material, *args):
+      pbr = material.pbr_metallic_roughness
+      if not pbr or pbr.metallic_factor != 0 or not pbr.metallic_roughness_texture:
+        return
+      # Only the green channel matters when metallic is zero. Keep other users intact.
+      import copy
+      info = pbr.metallic_roughness_texture
+      path = self.roughness_files.get(id(info.index.source))
+      if path:
+        info = copy.copy(info)
+        info.index = copy.copy(info.index)
+        info.index.source = copy.copy(info.index.source)
+        reference_file(info.index.source, path)
+        pbr.metallic_roughness_texture = info
+
+  # Blender discovers export hooks on enabled add-ons. Restore them for the next RPC request.
+  addon = next((sys.modules[name] for name in bpy.context.preferences.addons.keys()
+                if name.split('.')[-1] == 'io_scene_gltf2' and name in sys.modules), None)
+  if addon is None:
+    print('Blender glTF extension unavailable, keeping images embedded.')
+    bpy.ops.export_scene.gltf(**options)
+    return
+  previous = getattr(addon, 'glTF2ExportUserExtension', None)
+  addon.glTF2ExportUserExtension = RelativeImages
+  try:
+    bpy.ops.export_scene.gltf(**options)
+  finally:
+    if previous is None:
+      del addon.glTF2ExportUserExtension
+    else:
+      addon.glTF2ExportUserExtension = previous
 )";
 
 static constexpr char PYTHON_SCRIPT_RPC[] = R"(
-import bpy, sys, threading
 from xmlrpc.server import SimpleXMLRPCServer
-req = threading.Condition()
-res = threading.Condition()
-info = None
-export_err = None
-def xmlrpc_server():
-  server = SimpleXMLRPCServer(('127.0.0.1', %d))
+
+def export_gltf(opts):
+  export_blend(opts)
+  return 'BLENDER_GODOT_EXPORT_SUCCESSFUL'
+
+# Blender operations must run on the main thread. Serve one import at a time.
+with SimpleXMLRPCServer(('127.0.0.1', %d), logRequests=False) as server:
   server.register_function(export_gltf)
   server.serve_forever()
-def export_gltf(opts):
-  with req:
-    global info
-    info = ('export_gltf', opts)
-    req.notify()
-  with res:
-    res.wait()
-  if export_err:
-    raise export_err
-  # Important to return a value to prevent the error 'cannot marshal None unless allow_none is enabled'.
-  return 'BLENDER_GODOT_EXPORT_SUCCESSFUL'
-if bpy.app.version < (3, 0, 0):
-  print('Blender 3.0 or higher is required.', file=sys.stderr)
-threading.Thread(target=xmlrpc_server).start()
-while True:
-  with req:
-    while info is None:
-      req.wait()
-  method, opts = info
-  if method == 'export_gltf':
-    try:
-      export_err = None
-      bpy.ops.wm.open_mainfile(filepath=opts['path'])
-      unpack_images(opts['unpack_path'])
-      bpy.ops.export_scene.gltf(**opts['gltf_options'])
-    except Exception as e:
-      export_err = e
-  info = None
-  with res:
-    res.notify()
+
 )";
 
 static constexpr char PYTHON_SCRIPT_DIRECT[] = R"(
@@ -108,9 +171,7 @@ import bpy, sys
 opts = %s
 if bpy.app.version < (3, 0, 0):
   print('Blender 3.0 or higher is required.', file=sys.stderr)
-bpy.ops.wm.open_mainfile(filepath=opts['path'])
-unpack_images(opts['unpack_path'])
-bpy.ops.export_scene.gltf(**opts['gltf_options'])
+export_blend(opts)
 )";
 
 String dict_to_python(const Dictionary &p_dict) {
@@ -208,58 +269,32 @@ bool EditorImportBlendRunner::is_running() {
 
 Error EditorImportBlendRunner::do_import(const Dictionary &p_options) {
 	if (is_using_rpc()) {
-		Error err = do_import_rpc(p_options);
-		if (err != OK) {
-			// Retry without using RPC (slow, but better than the import failing completely).
-			if (err == ERR_CONNECTION_ERROR) {
-				// Disable RPC if the connection could not be established.
-				print_error(vformat("Failed to connect to Blender via RPC, switching to direct imports of .blend files. Check your proxy and firewall settings, then RPC can be re-enabled by changing the editor setting `filesystem/import/blender/rpc_port` to %d.", rpc_port));
-				EditorSettings::get_singleton()->set_manually("filesystem/import/blender/rpc_port", 0);
-				rpc_port = 0;
-			}
-			if (err != ERR_QUERY_FAILED) {
-				err = do_import_direct(p_options);
-			}
+		const Error err = do_import_rpc(p_options);
+		if (err == OK || err == ERR_QUERY_FAILED) {
+			return err;
 		}
-		return err;
-	} else {
-		return do_import_direct(p_options);
+		// A slow startup or a temporary connection failure should not change editor settings.
+		_kill_blender();
+		WARN_PRINT("Blender RPC unavailable. Retrying this import directly.");
 	}
+	return do_import_direct(p_options);
 }
 
 HTTPClient::Status EditorImportBlendRunner::connect_blender_rpc(const Ref<HTTPClient> &p_client, int p_timeout_usecs) {
-	p_client->connect_to_host("127.0.0.1", rpc_port);
-	HTTPClient::Status status = p_client->get_status();
-
-	int attempts = 1;
-	int wait_usecs = 1000;
-
-	bool done = false;
-	while (!done) {
-		OS::get_singleton()->delay_usec(wait_usecs);
-		attempts++;
-		status = p_client->get_status();
-		switch (status) {
-			case HTTPClient::STATUS_RESOLVING:
-			case HTTPClient::STATUS_CONNECTING: {
-				p_client->poll();
-				break;
-			}
-			case HTTPClient::STATUS_CONNECTED: {
-				done = true;
-				break;
-			}
-			default: {
-				if (attempts * wait_usecs < p_timeout_usecs) {
-					p_client->connect_to_host("127.0.0.1", rpc_port);
-				} else {
-					return status;
-				}
-			}
+	const uint64_t deadline = OS::get_singleton()->get_ticks_usec() + p_timeout_usecs;
+	while (OS::get_singleton()->get_ticks_usec() < deadline && is_running()) {
+		HTTPClient::Status status = p_client->get_status();
+		if (status == HTTPClient::STATUS_CONNECTED) {
+			return status;
 		}
+		if (status == HTTPClient::STATUS_CONNECTING || status == HTTPClient::STATUS_RESOLVING) {
+			p_client->poll();
+		} else {
+			p_client->connect_to_host("127.0.0.1", rpc_port);
+		}
+		OS::get_singleton()->delay_usec(10000);
 	}
-
-	return status;
+	return p_client->get_status();
 }
 
 Error EditorImportBlendRunner::do_import_rpc(const Dictionary &p_options) {
@@ -268,7 +303,7 @@ Error EditorImportBlendRunner::do_import_rpc(const Dictionary &p_options) {
 	// Start Blender if not already running.
 	if (!is_running()) {
 		// Start an XML RPC server on the given port.
-		String python = String(PYTHON_UNPACK_IMAGES) + vformat(PYTHON_SCRIPT_RPC, rpc_port);
+		String python = String(PYTHON_EXPORT_HELPERS) + vformat(PYTHON_SCRIPT_RPC, rpc_port);
 		Error err = start_blender(python, false);
 		if (err != OK || blender_pid == 0) {
 			return FAILED;
@@ -281,9 +316,9 @@ Error EditorImportBlendRunner::do_import_rpc(const Dictionary &p_options) {
 
 	// Connect to RPC server.
 	Ref<HTTPClient> client = HTTPClient::create();
-	HTTPClient::Status status = connect_blender_rpc(client, 1000000);
+	HTTPClient::Status status = connect_blender_rpc(client, 15000000);
 	if (status != HTTPClient::STATUS_CONNECTED) {
-		ERR_FAIL_V_MSG(ERR_CONNECTION_ERROR, vformat("Unexpected status during RPC connection: %d", status));
+		return ERR_CONNECTION_ERROR;
 	}
 
 	// Send XML request.
@@ -296,7 +331,12 @@ Error EditorImportBlendRunner::do_import_rpc(const Dictionary &p_options) {
 	// Wait for response.
 	bool done = false;
 	PackedByteArray response;
+	const uint64_t deadline = OS::get_singleton()->get_ticks_usec() + 600ULL * 1000000;
 	while (!done) {
+		if (OS::get_singleton()->get_ticks_usec() >= deadline || !is_running()) {
+			return ERR_CONNECTION_ERROR;
+		}
+		OS::get_singleton()->delay_usec(1000);
 		status = client->get_status();
 		switch (status) {
 			case HTTPClient::STATUS_REQUESTING: {
@@ -370,7 +410,7 @@ bool EditorImportBlendRunner::_extract_error_message_xml(const Vector<uint8_t> &
 
 Error EditorImportBlendRunner::do_import_direct(const Dictionary &p_options) {
 	// Export glTF directly.
-	String python = String(PYTHON_UNPACK_IMAGES) + vformat(PYTHON_SCRIPT_DIRECT, dict_to_python(p_options));
+	String python = String(PYTHON_EXPORT_HELPERS) + vformat(PYTHON_SCRIPT_DIRECT, dict_to_python(p_options));
 	RETURN_IF_ERROR(start_blender(python, true));
 
 	return OK;

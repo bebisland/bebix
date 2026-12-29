@@ -507,7 +507,7 @@ private:
 
 	Node *_sanitize_preview_node(Node *p_node) const;
 
-	void _create_preview_node(const Vector<String> &files) const;
+	void _create_preview_node(const Vector<Ref<Resource>> &p_resources) const;
 	void _remove_preview_node();
 	bool _apply_preview_material(ObjectID p_target, const Point2 &p_point) const;
 	void _reset_preview_material() const;
