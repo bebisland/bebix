@@ -2719,11 +2719,13 @@ void Node::set_editable_instance(RequiredParam<Node> p_node, bool p_editable) {
 	ERR_FAIL_COND(!is_ancestor_of(node));
 	if (!p_editable) {
 		node->data.editable_instance = false;
+		node->data.editable_instance_disabled = true;
 		// Avoid this flag being needlessly saved;
 		// also give more visual feedback if editable children are re-enabled
 		set_display_folded(false);
 	} else {
 		node->data.editable_instance = true;
+		node->data.editable_instance_disabled = false;
 	}
 
 	node->_emit_editor_state_changed();
@@ -2734,7 +2736,7 @@ bool Node::is_editable_instance(const Node *p_node) const {
 		return false; // Easier, null is never editable. :)
 	}
 	ERR_FAIL_COND_V(!is_ancestor_of(p_node), false);
-	return p_node->data.editable_instance;
+	return p_node->data.editable_instance || (!p_node->data.editable_instance_disabled && p_node->is_instance());
 }
 
 Node *Node::get_deepest_editable_node(Node *p_start_node) const {
@@ -2874,6 +2876,7 @@ Node *Node::_duplicate(int p_flags, HashMap<const Node *, Node *> *r_duplimap) c
 	if (is_instance()) {
 		node->set_scene_file_path(get_scene_file_path());
 		node->data.editable_instance = data.editable_instance;
+		node->data.editable_instance_disabled = data.editable_instance_disabled;
 	}
 
 	List<const Node *> hidden_roots;
@@ -2920,6 +2923,7 @@ Node *Node::_duplicate(int p_flags, HashMap<const Node *, Node *> *r_duplimap) c
 			ERR_CONTINUE(!duplicated_node);
 
 			duplicated_node->data.editable_instance = source_node->data.editable_instance;
+			duplicated_node->data.editable_instance_disabled = source_node->data.editable_instance_disabled;
 		}
 	}
 
@@ -4190,6 +4194,7 @@ Node::Node() {
 
 	data.display_folded = false;
 	data.editable_instance = false;
+	data.editable_instance_disabled = false;
 
 	data.ready_notified = false; // This is a small hack, so if a node is added during _ready() to the tree, it correctly gets the _ready() notification.
 	data.ready_first = true;

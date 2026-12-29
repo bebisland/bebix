@@ -284,6 +284,7 @@ private:
 
 		bool display_folded : 1;
 		bool editable_instance : 1;
+		bool editable_instance_disabled : 1;
 
 		bool ready_notified : 1;
 		bool ready_first : 1;

@@ -781,6 +781,13 @@ Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNo
 		}
 	}
 
+	for (int i = 0; i < non_editable_instances.size(); i++) {
+		Node *ei = ret_nodes[0]->get_node_or_null(non_editable_instances[i]);
+		if (ei) {
+			ret_nodes[0]->set_editable_instance(ei, false);
+		}
+	}
+
 	return ret_nodes[0];
 }
 
@@ -892,6 +899,11 @@ Error SceneState::_parse_node(Node *p_owner, Node *p_node, int p_parent_idx, Has
 		editable_instances.push_back(p_owner->get_path_to(p_node));
 		// Node is the root of an editable instance.
 		is_editable_instance = true;
+	} else if (p_node != p_owner && p_node->is_instance()) {
+		// Editable children are enabled by default for instances, so an instance
+		// that is not editable must have been explicitly disabled. Save it so the
+		// opt-out is restored upon load back.
+		non_editable_instances.push_back(p_owner->get_path_to(p_node));
 	} else if (p_node->get_owner() && p_owner->is_ancestor_of(p_node->get_owner()) && p_owner->is_editable_instance(p_node->get_owner())) {
 		// Node is part of an editable instance.
 		is_editable_instance = true;
@@ -1520,6 +1532,7 @@ void SceneState::clear() {
 	node_path_cache.clear();
 	node_paths.clear();
 	editable_instances.clear();
+	non_editable_instances.clear();
 	ids.clear();
 	id_paths.clear();
 	base_scene_idx = -1;
@@ -1553,6 +1566,9 @@ Error SceneState::copy_from(const Ref<SceneState> &p_scene_state) {
 	}
 	for (const NodePath &E : p_scene_state->editable_instances) {
 		editable_instances.append(E);
+	}
+	for (const NodePath &E : p_scene_state->non_editable_instances) {
+		non_editable_instances.append(E);
 	}
 	base_scene_idx = p_scene_state->base_scene_idx;
 
@@ -1855,6 +1871,11 @@ void SceneState::set_bundled_scene(const Dictionary &p_dictionary) {
 		ei = p_dictionary["editable_instances"];
 	}
 
+	Array nei;
+	if (p_dictionary.has("non_editable_instances")) {
+		nei = p_dictionary["non_editable_instances"];
+	}
+
 	if (p_dictionary.has("base_scene")) {
 		base_scene_idx = p_dictionary["base_scene"];
 	}
@@ -1862,6 +1883,11 @@ void SceneState::set_bundled_scene(const Dictionary &p_dictionary) {
 	editable_instances.resize(ei.size());
 	for (int i = 0; i < editable_instances.size(); i++) {
 		editable_instances.write[i] = ei[i];
+	}
+
+	non_editable_instances.resize(nei.size());
+	for (int i = 0; i < non_editable_instances.size(); i++) {
+		non_editable_instances.write[i] = nei[i];
 	}
 
 	//path=p_dictionary["path"];
@@ -1950,6 +1976,13 @@ Dictionary SceneState::get_bundled_scene() const {
 		reditable_instances[i] = editable_instances[i];
 	}
 	d["editable_instances"] = reditable_instances;
+
+	Array rnon_editable_instances;
+	rnon_editable_instances.resize(non_editable_instances.size());
+	for (int i = 0; i < non_editable_instances.size(); i++) {
+		rnon_editable_instances[i] = non_editable_instances[i];
+	}
+	d["non_editable_instances"] = rnon_editable_instances;
 	if (base_scene_idx >= 0) {
 		d["base_scene"] = base_scene_idx;
 	}
@@ -2350,6 +2383,10 @@ Vector<NodePath> SceneState::get_editable_instances() const {
 	return editable_instances;
 }
 
+Vector<NodePath> SceneState::get_non_editable_instances() const {
+	return non_editable_instances;
+}
+
 Ref<Resource> SceneState::get_sub_resource(const String &p_path) {
 	for (const Variant &v : variants) {
 		const Ref<Resource> &res = v;
@@ -2451,6 +2488,10 @@ void SceneState::add_connection(int p_from, int p_to, int p_signal, int p_method
 
 void SceneState::add_editable_instance(const NodePath &p_path) {
 	editable_instances.push_back(p_path);
+}
+
+void SceneState::add_non_editable_instance(const NodePath &p_path) {
+	non_editable_instances.push_back(p_path);
 }
 
 bool SceneState::remove_group_references(const StringName &p_name) {
