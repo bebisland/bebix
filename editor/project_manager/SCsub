@@ -4,3 +4,11 @@ from misc.utility.scons_hints import *
 Import("env")
 
 env.add_source_files(env.editor_sources, "*.cpp")
+
+import main_scene_template_builders
+
+env.CommandNoCache(
+    "#editor/project_manager/main_scene_template.gen.h",
+    "#bebix/templates/main.tscn",
+    env.Run(main_scene_template_builders.make_main_scene_template),
+)

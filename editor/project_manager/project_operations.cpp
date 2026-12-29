@@ -38,6 +38,7 @@
 #include "core/os/os.h"
 #include "core/string/ustring.h"
 #include "editor/editor_node.h"
+#include "editor/project_manager/main_scene_template.gen.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_icons.h"
 
@@ -260,6 +261,7 @@ Error ProjectOperations::create_project(const String &p_path, const HashMap<Stri
 	project_features.sort();
 	initial_settings["application/config/features"] = project_features;
 	initial_settings["application/config/icon"] = "res://icon.svg";
+	initial_settings["application/run/main_scene"] = "res://main.tscn";
 	ProjectSettings::CustomMap extra_settings = EditorNode::get_initial_settings();
 
 	merge_project_settings(extra_settings, initial_settings);
@@ -275,6 +277,13 @@ Error ProjectOperations::create_project(const String &p_path, const HashMap<Stri
 		return ERR_FILE_CANT_OPEN;
 	}
 	fa_icon->store_string(get_default_project_icon());
+
+	// Store the default main scene.
+	Ref<FileAccess> fa_scene = FileAccess::open(p_path.path_join("main.tscn"), FileAccess::WRITE, &err);
+	if (err != OK) {
+		return ERR_FILE_CANT_OPEN;
+	}
+	fa_scene->store_string(main_scene_template);
 
 	EditorVCSInterface::create_vcs_metadata_files(p_vcs_metadata, p_path);
 
