@@ -159,6 +159,7 @@ void GameViewDebugger::_session_started(Ref<EditorDebuggerSession> p_session) {
 	shortcut_settings["canvas_item_editor/select_mode"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("canvas_item_editor/select_mode"));
 	shortcut_settings["canvas_item_editor/pan_mode"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("canvas_item_editor/pan_mode"));
 	if (!is_native) {
+		shortcut_settings["spatial_editor/tool_transform"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("spatial_editor/tool_transform"));
 		shortcut_settings["spatial_editor/tool_move"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("spatial_editor/tool_move"));
 		shortcut_settings["spatial_editor/tool_rotate"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("spatial_editor/tool_rotate"));
 		shortcut_settings["spatial_editor/tool_scale"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("spatial_editor/tool_scale"));
@@ -810,6 +811,16 @@ void GameView::_node_type_pressed(int p_option) {
 	_update_debugger_buttons();
 
 	debugger->set_node_type(type);
+	if (type == RuntimeNodeSelect::NODE_TYPE_3D) {
+		_focus_3d_game();
+	}
+}
+
+void GameView::_focus_3d_game() {
+	// A right-button drag can start before hover focus reaches the embedded game.
+	if (embedded_process->is_embedding_completed() && embedded_process->is_visible_in_tree() && embedded_process->get_focus_mode_with_override() != FOCUS_NONE) {
+		embedded_process->grab_focus();
+	}
 }
 
 void GameView::_selection_options_menu_id_pressed(int p_id) {
@@ -1199,6 +1210,9 @@ void GameView::_camera_override_button_toggled(bool p_pressed) {
 	_update_debugger_buttons();
 
 	debugger->set_camera_override(p_pressed);
+	if (p_pressed && node_type_button[RuntimeNodeSelect::NODE_TYPE_3D]->is_pressed()) {
+		_focus_3d_game();
+	}
 }
 
 void GameView::_camera_override_menu_id_pressed(int p_id) {
@@ -1811,22 +1825,19 @@ GameView::GameView(Ref<GameViewDebugger> p_debugger, EmbeddedProcessBase *p_embe
 
 	n3d_group.instantiate();
 
-	{
-		Button *button = _setup_button(SNAME("ToolSelect"), n3d_group, ED_GET_SHORTCUT("spatial_editor/tool_select"));
-		n3d_bar->get_hbox()->add_child(button);
-		button->set_pressed(true);
-		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_n3d_tool).bind(RuntimeNodeSelect::SELECT_MODE_SINGLE));
-		n3d_button[RuntimeNodeSelect::SELECT_MODE_SINGLE] = button;
-	}
 	auto add_transform_tool = [&](RuntimeNodeSelect::SelectMode p_tool, const StringName &p_icon, const String &p_shortcut) {
 		Button *button = _setup_button(p_icon, n3d_group, ED_GET_SHORTCUT(p_shortcut));
 		n3d_bar->get_hbox()->add_child(button);
 		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_n3d_tool).bind(p_tool));
+		button->connect(SceneStringName(pressed), callable_mp(this, &GameView::_focus_3d_game));
 		n3d_button[p_tool] = button;
 	};
+	add_transform_tool(RuntimeNodeSelect::SELECT_MODE_TRANSFORM, SNAME("ToolTransform"), "spatial_editor/tool_transform");
+	n3d_button[RuntimeNodeSelect::SELECT_MODE_TRANSFORM]->set_pressed(true);
 	add_transform_tool(RuntimeNodeSelect::SELECT_MODE_MOVE, SNAME("ToolMove"), "spatial_editor/tool_move");
 	add_transform_tool(RuntimeNodeSelect::SELECT_MODE_ROTATE, SNAME("ToolRotate"), "spatial_editor/tool_rotate");
 	add_transform_tool(RuntimeNodeSelect::SELECT_MODE_SCALE, SNAME("ToolScale"), "spatial_editor/tool_scale");
+	add_transform_tool(RuntimeNodeSelect::SELECT_MODE_SINGLE, SNAME("ToolSelect"), "spatial_editor/tool_select");
 	{
 		Button *button = _setup_button(SNAME("ListSelect"), n3d_group);
 		n3d_bar->get_hbox()->add_child(button);

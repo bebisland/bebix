@@ -210,6 +210,7 @@ void RuntimeNodeSelect::_setup(const Dictionary &p_settings) {
 	// View3DController Setup
 
 	view_3d_controller.instantiate();
+	root->connect(SceneStringName(focus_exited), callable_mp(*view_3d_controller, &View3DController::set_freelook_enabled).bind(false));
 
 	view_3d_controller->set_freelook_scheme((View3DController::FreelookScheme)p_settings.get("editors/3d/freelook/freelook_navigation_scheme", View3DController::FREELOOK_DEFAULT).operator int());
 	view_3d_controller->set_freelook_base_speed(p_settings.get("editors/3d/freelook/freelook_base_speed", 5));
@@ -336,12 +337,22 @@ void RuntimeNodeSelect::_set_node_type(NodeType p_type) {
 #if defined(TOOLS_ENABLED) && !defined(_3D_DISABLED)
 	_finish_transform(true);
 #endif
+#ifndef _3D_DISABLED
+	if (node_select_type == NODE_TYPE_3D && p_type != NODE_TYPE_3D) {
+		view_3d_controller->set_freelook_enabled(false);
+	}
+#endif
 	node_select_type = p_type;
 	_update_input_state();
 	_queue_selection_update();
 }
 
 void RuntimeNodeSelect::_set_camera_override_enabled(bool p_enabled) {
+#ifndef _3D_DISABLED
+	if (!p_enabled && view_3d_controller.is_valid()) {
+		view_3d_controller->set_freelook_enabled(false);
+	}
+#endif
 	camera_override = p_enabled;
 
 	if (camera_first_override) {
@@ -634,8 +645,9 @@ void RuntimeNodeSelect::_scene_double_clicked(const String &p_path) {
 void RuntimeNodeSelect::_process_frame() {
 #ifndef _3D_DISABLED
 	if (SceneTree::get_singleton()->get_root()->is_camera_3d_override_enabled()) {
-		// Calculate the process time manually, as the time scale can be frozen.
-		const double process_time = (1.0 / Engine::get_singleton()->get_frames_per_second());
+		// Use unscaled frame time even when the game is suspended. The FPS
+		// counter is only updated once per second and starts at 1.
+		const double process_time = MIN(Engine::get_singleton()->get_process_step(), 0.1);
 
 		if (view_3d_controller->is_freelook_enabled()) {
 			bool was_input_disabled = Input::get_singleton()->is_input_disabled();
@@ -896,7 +908,7 @@ void RuntimeNodeSelect::_set_selected_nodes(const Vector<Node *> &p_nodes) {
 	for (Node *node : p_nodes) {
 		ObjectID id = node->get_instance_id();
 		if (Object::cast_to<CanvasItem>(node)) {
-			if (!changed || !selected_ci_nodes.has(id)) {
+			if (!selected_ci_nodes.has(id)) {
 				changed = true;
 			}
 
@@ -908,16 +920,13 @@ void RuntimeNodeSelect::_set_selected_nodes(const Vector<Node *> &p_nodes) {
 				continue;
 			}
 
-			if (!changed || !selected_3d_nodes.has(id)) {
-				changed = true;
-			}
-
 			if (selected_3d_nodes.has(id)) {
 				// Assign an already available visual instance.
 				nodes_3d[id] = selected_3d_nodes[id];
 				continue;
 			}
 
+			changed = true;
 			if (sbox_mesh.is_null() || sbox_mesh_xray.is_null()) {
 				continue;
 			}
@@ -1876,10 +1885,10 @@ void RuntimeNodeSelect::_commit_canvas_state_requested(const Array &p_selection,
 
 #ifndef _3D_DISABLED
 #ifdef TOOLS_ENABLED
-// Draw and pick the same projected handles. Mouse positions are in viewport
-// coordinates, while the overlay canvas also needs the embedding offset.
+// Both the overlay canvas and the camera projection use viewport coordinates.
+// Only native window input needs to be converted with the screen transform.
 bool RuntimeNodeSelect::_transform_gizmo(const Vector2 &p_mouse, bool p_draw) {
-	if (node_select_mode == SELECT_MODE_LIST || selected_3d_nodes.is_empty()) {
+	if (node_select_mode == SELECT_MODE_LIST || node_select_mode == SELECT_MODE_SINGLE || selected_3d_nodes.is_empty()) {
 		return false;
 	}
 	Window *root = SceneTree::get_singleton()->get_root();
@@ -1939,7 +1948,7 @@ bool RuntimeNodeSelect::_transform_gizmo(const Vector2 &p_mouse, bool p_draw) {
 	}
 
 	if (p_draw) {
-		RS::get_singleton()->canvas_item_add_set_transform(srect_ci, root->get_popup_base_transform().affine_inverse());
+		RS::get_singleton()->canvas_item_add_set_transform(srect_ci, Transform2D());
 	}
 	const Color colors[] = { axis_x_color, axis_y_color, axis_z_color };
 	const Color highlight(1, 0.85, 0.25);
@@ -1948,8 +1957,8 @@ bool RuntimeNodeSelect::_transform_gizmo(const Vector2 &p_mouse, bool p_draw) {
 	Vector2 screen_axis;
 	real_t best = 7 * scale;
 
-	if (node_select_mode == SELECT_MODE_ROTATE || node_select_mode == SELECT_MODE_SINGLE) {
-		const real_t ring_size = node_select_mode == SELECT_MODE_SINGLE ? 0.68 : 1.0;
+	if (node_select_mode == SELECT_MODE_ROTATE || node_select_mode == SELECT_MODE_TRANSFORM) {
+		const real_t ring_size = node_select_mode == SELECT_MODE_TRANSFORM ? 0.68 : 1.0;
 		constexpr int segments = 64;
 		for (int i = 0; i < 3; i++) {
 			const Vector2 u = axes[(i + 1) % 3] * ring_size;
@@ -1996,7 +2005,7 @@ bool RuntimeNodeSelect::_transform_gizmo(const Vector2 &p_mouse, bool p_draw) {
 				}
 			} else {
 				const real_t distance = p_mouse.distance_to(Geometry2D::get_closest_point_to_segment(p_mouse, center, tip));
-				if (distance < best) {
+				if (distance <= best) {
 					best = distance;
 					picked = tool;
 					axis = i;
@@ -2140,6 +2149,7 @@ void RuntimeNodeSelect::_cursor_interpolated() {
 	Window *root = SceneTree::get_singleton()->get_root();
 	ERR_FAIL_COND(!root->is_camera_3d_override_enabled());
 	root->get_override_camera_3d()->set_transform(view_3d_controller->interp_to_camera_transform());
+	selection_update_queued = true;
 }
 
 bool RuntimeNodeSelect::_handle_3d_input(const Ref<InputEvent> &p_event) {
@@ -2185,6 +2195,9 @@ bool RuntimeNodeSelect::_handle_3d_input(const Ref<InputEvent> &p_event) {
 			}
 		}
 
+		if (enable_freelook && !root->has_focus()) {
+			root->grab_focus();
+		}
 		view_3d_controller->set_freelook_enabled(enable_freelook);
 		return true;
 	}

@@ -127,6 +127,7 @@ void SceneDebugger::_handle_embed_input(const Ref<InputEvent> &p_event, const Di
 		"editor/suspend_resume_embedded_project",
 		"spatial_editor/tool_select",
 #ifdef TOOLS_ENABLED
+		"spatial_editor/tool_transform",
 		"spatial_editor/tool_move",
 		"spatial_editor/tool_rotate",
 		"spatial_editor/tool_scale",
@@ -140,9 +141,17 @@ void SceneDebugger::_handle_embed_input(const Ref<InputEvent> &p_event, const Di
 		"canvas_item_editor/use_local_space",
 #endif
 	};
+	const RuntimeNodeSelect *selector = RuntimeNodeSelect::get_singleton();
+	const RuntimeNodeSelect::NodeType mode = selector->node_select_type;
+	bool use_3d_shortcuts = false;
+#ifndef _3D_DISABLED
+	use_3d_shortcuts = mode == RuntimeNodeSelect::NODE_TYPE_3D && selector->view_3d_controller.is_valid() && !selector->view_3d_controller->is_freelook_enabled();
+#ifdef TOOLS_ENABLED
+	use_3d_shortcuts = use_3d_shortcuts && selector->transform_drag.originals.is_empty();
+#endif
+#endif
 	for (const String &key : shortcuts) {
-		const RuntimeNodeSelect::NodeType mode = RuntimeNodeSelect::get_singleton()->node_select_type;
-		if ((key.begins_with("spatial_editor/") && mode != RuntimeNodeSelect::NODE_TYPE_3D) ||
+		if ((key.begins_with("spatial_editor/") && !use_3d_shortcuts) ||
 				(key.begins_with("canvas_item_editor/") && mode != RuntimeNodeSelect::NODE_TYPE_2D)) {
 			continue;
 		}

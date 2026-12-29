@@ -59,7 +59,7 @@ private:
 	bool selection_visible = true;
 	int ci_tool = CanvasItemManipulator::TOOL_SELECT;
 	int ci_local_space = true;
-	int n3d_tool = RuntimeNodeSelect::SELECT_MODE_SINGLE;
+	int n3d_tool = RuntimeNodeSelect::SELECT_MODE_TRANSFORM;
 	bool mute_audio = false;
 	EditorDebuggerNode::CameraOverride camera_override_mode = EditorDebuggerNode::OVERRIDE_INGAME;
 
@@ -260,6 +260,7 @@ class GameView : public VBoxContainer {
 	void _suspend_button_toggled(bool p_pressed);
 
 	void _node_type_pressed(int p_option);
+	void _focus_3d_game();
 	void _game_embed_mode_pressed(int p_option);
 	void _selection_options_menu_id_pressed(int p_id);
 	void _game_window_options_menu_menu_id_pressed(int p_id);

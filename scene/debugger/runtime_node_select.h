@@ -65,6 +65,7 @@ public:
 		SELECT_MODE_MOVE,
 		SELECT_MODE_ROTATE,
 		SELECT_MODE_SCALE,
+		SELECT_MODE_TRANSFORM,
 		SELECT_MODE_MAX,
 	};
 
@@ -72,7 +73,7 @@ private:
 	friend class SceneDebugger;
 
 	NodeType node_select_type = NODE_TYPE_NONE;
-	SelectMode node_select_mode = SELECT_MODE_SINGLE;
+	SelectMode node_select_mode = SELECT_MODE_TRANSFORM;
 
 	const int SELECTION_MIN_AREA = 8 * 8;
 	enum SelectionDragState {
