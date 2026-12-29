@@ -159,7 +159,9 @@ class SceneTreeDock : public EditorDock {
 	ShaderCreateDialog *shader_create_dialog = nullptr;
 	AcceptDialog *accept = nullptr;
 	ConfirmationDialog *delete_dialog = nullptr;
+#ifndef BEBIX
 	Label *delete_dialog_label = nullptr;
+#endif // BEBIX
 	CheckBox *delete_tracks_checkbox = nullptr;
 	ConfirmationDialog *editable_instance_remove_dialog = nullptr;
 	ConfirmationDialog *placeholder_editable_instance_remove_dialog = nullptr;

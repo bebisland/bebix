@@ -1202,6 +1202,7 @@ void SceneTreeDock::_tool_selected(int p_tool, bool p_confirm_override) {
 				break;
 			}
 
+#ifndef BEBIX
 			bool allow_ask_delete_tracks = EDITOR_GET("docks/scene_tree/ask_before_deleting_related_animation_tracks").operator bool();
 			bool has_tracks_to_delete = allow_ask_delete_tracks && _has_tracks_to_delete(edited_scene, selection);
 			if (p_confirm_override && !has_tracks_to_delete) {
@@ -1246,6 +1247,13 @@ void SceneTreeDock::_tool_selected(int p_tool, bool p_confirm_override) {
 				// a deletion confirmation for a node with a long name.
 				delete_dialog->reset_size();
 				delete_dialog->popup_centered();
+#else
+			const bool ask_about_tracks = EDITOR_GET("docks/scene_tree/ask_before_deleting_related_animation_tracks");
+			if (!p_confirm_override && ask_about_tracks && _has_tracks_to_delete(edited_scene, selection)) {
+				delete_dialog->popup_centered();
+			} else {
+				_delete_confirm();
+#endif // BEBIX
 			}
 
 		} break;
@@ -5472,7 +5480,11 @@ SceneTreeDock::SceneTreeDock(Node *p_scene_root, EditorSelection *p_editor_selec
 	VBoxContainer *vb = memnew(VBoxContainer);
 	delete_dialog->add_child(vb);
 
+#ifndef BEBIX
 	delete_dialog_label = memnew(Label);
+#else
+	Label *delete_dialog_label = memnew(Label(TTRC("Some nodes are referenced by animation tracks.")));
+#endif // BEBIX
 	delete_dialog_label->set_focus_mode(FOCUS_ACCESSIBILITY);
 	vb->add_child(delete_dialog_label);
 
