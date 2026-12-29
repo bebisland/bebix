@@ -2459,7 +2459,7 @@ void AnimationPlayerEditorPlugin::_update_dummy_player(AnimationMixer *p_mixer) 
 		if (!(E.usage & PROPERTY_USAGE_STORAGE)) {
 			continue;
 		}
-		if (E.name != "script" && E.name != "active" && E.name != "deterministic" && E.name != "root_motion_track") {
+		if (E.name != "script" && E.name != "active" && E.name != "mixer_active" && E.name != "deterministic" && E.name != "root_motion_track") {
 			dummy_player->set(E.name, p_mixer->get(E.name));
 		}
 	}

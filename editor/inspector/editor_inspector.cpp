@@ -1932,6 +1932,26 @@ static Ref<Script> _get_category_script(const PropertyInfo &p_info) {
 	return Ref<Script>();
 }
 
+// Class names and script paths are stable across inspected objects and translations.
+// Keep this state out of the object's serialized editor folding data.
+static HashSet<String> expanded_inspector_classes;
+static HashSet<String> expanded_inspector_sections;
+
+void EditorInspectorCategory::_set_expanded(bool p_expanded) {
+	if (p_expanded) {
+		expanded_inspector_classes.insert(info.hint_string);
+	} else {
+		expanded_inspector_classes.erase(info.hint_string);
+	}
+	content->set_visible(p_expanded);
+	queue_redraw();
+	queue_accessibility_update();
+}
+
+void EditorInspectorCategory::_accessibility_toggle(const Variant &p_data) {
+	_set_expanded(!content->is_visible());
+}
+
 void EditorInspectorCategory::_bind_methods() {
 	ADD_SIGNAL(MethodInfo("unfavorite_all"));
 }
@@ -1968,6 +1988,9 @@ void EditorInspectorCategory::_notification(int p_what) {
 			}
 
 			AccessibilityServer::get_singleton()->update_set_name(ae, vformat(TTR("Category: %s"), label));
+			if (content) {
+				AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_CLICK, callable_mp(this, &EditorInspectorCategory::_accessibility_toggle));
+			}
 
 			AccessibilityServer::get_singleton()->update_set_popup_type(ae, AccessibilityServerEnums::AccessibilityPopupType::POPUP_MENU);
 			AccessibilityServer::get_singleton()->update_add_action(ae, AccessibilityServerEnums::AccessibilityAction::ACTION_SHOW_CONTEXT_MENU, callable_mp(this, &EditorInspectorCategory::_accessibility_action_menu));
@@ -2002,9 +2025,21 @@ void EditorInspectorCategory::_notification(int p_what) {
 			if (icon.is_valid()) {
 				w += hs + icon_size;
 			}
-			w = MIN(w, get_size().width - sb->get_minimum_size().width);
+			int margin = sb->get_minimum_size().width;
+			int ofs = 0;
+			if (content) {
+				const StringName arrow_name = content->is_visible() ? SNAME("arrow") : (is_layout_rtl() ? SNAME("arrow_collapsed_mirrored") : SNAME("arrow_collapsed"));
+				Ref<Texture2D> arrow = get_theme_icon(arrow_name, SNAME("Tree"));
+				const float x = is_layout_rtl() ? get_size().width - hs - arrow->get_width() : hs;
+				draw_texture(arrow, Point2(x, (get_size().height - arrow->get_height()) / 2).round());
+				ofs = arrow->get_width() + 2 * hs;
+				margin = MAX(margin, ofs + hs);
+			}
+			w = CLAMP(w, 0, MAX(0, int(get_size().width) - margin));
 
-			int ofs = (get_size().width - w) / 2;
+			if (!content) {
+				ofs = (get_size().width - w) / 2;
+			}
 
 			float v_margin_offset = sb->get_content_margin(SIDE_TOP) - sb->get_content_margin(SIDE_BOTTOM);
 
@@ -2221,6 +2256,11 @@ void EditorInspectorCategory::_theme_changed() {
 
 void EditorInspectorCategory::gui_input(const Ref<InputEvent> &p_event) {
 	const Ref<InputEventMouseButton> &mb = p_event;
+	if (content && ((mb.is_valid() && mb->is_pressed() && mb->get_button_index() == MouseButton::LEFT) || p_event->is_action_pressed("ui_accept"))) {
+		accept_event();
+		_set_expanded(!content->is_visible());
+		return;
+	}
 	if (mb.is_valid() && mb->is_pressed() && mb->get_button_index() == MouseButton::RIGHT) {
 		_popup_context_menu(get_screen_position() + mb->get_position());
 	}
@@ -2233,6 +2273,20 @@ EditorInspectorCategory::EditorInspectorCategory() {
 ////////////////////////////////////////////////
 ////////////////////////////////////////////////
 
+bool EditorInspectorSection::_is_unfolded() const {
+	return session_key.is_empty() ? object->editor_is_section_unfolded(section) : expanded_inspector_sections.has(session_key);
+}
+
+void EditorInspectorSection::_remember_unfolded(bool p_unfolded) {
+	if (session_key.is_empty()) {
+		object->editor_set_section_unfold(section, p_unfolded);
+	} else if (p_unfolded) {
+		expanded_inspector_sections.insert(session_key);
+	} else {
+		expanded_inspector_sections.erase(session_key);
+	}
+}
+
 void EditorInspectorSection::_test_unfold() {
 	if (!vbox_added) {
 		add_child(vbox);
@@ -2244,7 +2298,7 @@ void EditorInspectorSection::_test_unfold() {
 Ref<Texture2D> EditorInspectorSection::_get_arrow() {
 	Ref<Texture2D> arrow;
 	if (foldable) {
-		if (object->editor_is_section_unfolded(section)) {
+		if (_is_unfolded()) {
 			arrow = theme_cache.arrow;
 		} else {
 			if (is_layout_rtl()) {
@@ -2669,7 +2723,7 @@ void EditorInspectorSection::setup(const String &p_section, const String &p_labe
 	_test_unfold();
 
 	if (foldable) {
-		if (object->editor_is_section_unfolded(section)) {
+		if (_is_unfolded()) {
 			vbox->show();
 		} else {
 			vbox->hide();
@@ -2715,7 +2769,7 @@ void EditorInspectorSection::gui_input(const Ref<InputEvent> &p_event) {
 		if (foldable && can_click_unfold && k->is_action("ui_accept", true)) {
 			accept_event();
 
-			bool should_unfold = !object->editor_is_section_unfolded(section);
+			bool should_unfold = !_is_unfolded();
 			if (should_unfold) {
 				unfold();
 			} else {
@@ -2728,7 +2782,7 @@ void EditorInspectorSection::gui_input(const Ref<InputEvent> &p_event) {
 	if (mb.is_valid() && mb->is_pressed() && mb->get_button_index() == MouseButton::LEFT) {
 		Vector2 pos = mb->get_position();
 
-		if (object->editor_is_section_unfolded(section)) {
+		if (_is_unfolded()) {
 			int header_height = _get_header_height();
 
 			if (pos.y >= header_height) {
@@ -2754,7 +2808,7 @@ void EditorInspectorSection::gui_input(const Ref<InputEvent> &p_event) {
 		} else if (keying && keying_rect.has_point(pos)) {
 			emit_signal(SNAME("property_keyed"), related_enable_property, false);
 		} else if (foldable) {
-			bool should_unfold = can_click_unfold && !object->editor_is_section_unfolded(section);
+			bool should_unfold = can_click_unfold && !_is_unfolded();
 			if (should_unfold) {
 				unfold();
 			} else {
@@ -2796,7 +2850,7 @@ void EditorInspectorSection::unfold() {
 	_test_unfold();
 
 	if (foldable) {
-		object->editor_set_section_unfold(section, true);
+		_remember_unfolded(true);
 	}
 
 	vbox->show();
@@ -2808,7 +2862,7 @@ void EditorInspectorSection::fold() {
 		return;
 	}
 
-	object->editor_set_section_unfold(section, false);
+	_remember_unfolded(false);
 	vbox->hide();
 	queue_redraw();
 }
@@ -4241,6 +4295,8 @@ void EditorInspector::remove_inspector_plugin(const Ref<EditorInspectorPlugin> &
 }
 
 void EditorInspector::cleanup_plugins() {
+	expanded_inspector_classes.clear();
+	expanded_inspector_sections.clear();
 	for (int i = 0; i < inspector_plugin_count; i++) {
 		inspector_plugins[i].unref();
 	}
@@ -4529,6 +4585,8 @@ void EditorInspector::update_tree() {
 	int section_depth = 0;
 	bool disable_favorite = false;
 	VBoxContainer *category_vbox = nullptr;
+	VBoxContainer *class_contents = main_vbox;
+	String class_key;
 
 	List<PropertyInfo> plist;
 	object->get_property_list(&plist, true);
@@ -4608,6 +4666,11 @@ void EditorInspector::update_tree() {
 			// `hint_script` should contain a native class name or a script path.
 			// Otherwise the category was probably added via `@export_category` or `_get_property_list()`.
 			const bool is_custom_category = p.hint_string.is_empty();
+			if (!is_custom_category) {
+				class_contents = main_vbox;
+				category_vbox = nullptr;
+				class_key = String();
+			}
 
 			// Iterate over remaining properties. If no properties in category, skip the category.
 			List<PropertyInfo>::Element *N = E_property->next();
@@ -4673,7 +4736,17 @@ void EditorInspector::update_tree() {
 			EditorInspectorCategory *category = memnew(EditorInspectorCategory);
 			category->set_property_info(p);
 			category->set_color_level(category_color_level);
-			main_vbox->add_child(category);
+			class_contents->add_child(category);
+			if (!is_custom_category && use_folding) {
+				class_key = p.hint_string;
+				class_contents = memnew(VBoxContainer);
+				class_contents->set_visible(expanded_inspector_classes.has(class_key));
+				main_vbox->add_child(class_contents);
+				category->content = class_contents;
+				category->set_focus_mode(FOCUS_ALL);
+				category->set_default_cursor_shape(Control::CURSOR_POINTING_HAND);
+				foldable_categories.push_back(category);
+			}
 			category_vbox = nullptr; // Reset.
 
 			// Set the category info.
@@ -4685,7 +4758,7 @@ void EditorInspector::update_tree() {
 			// Add editors at the start of a category.
 			for (Ref<EditorInspectorPlugin> &ped : valid_plugins) {
 				ped->parse_category(object, p.name);
-				_parse_added_editors(main_vbox, nullptr, ped);
+				_parse_added_editors(class_contents, nullptr, ped);
 			}
 
 			continue;
@@ -4701,7 +4774,9 @@ void EditorInspector::update_tree() {
 		}
 
 		if (p.name == "script") {
-			// Script should go into its own category.
+			// Keep Script separate from the class and metadata sections.
+			class_contents = main_vbox;
+			class_key = String();
 			category_vbox = nullptr;
 		}
 
@@ -4852,12 +4927,21 @@ void EditorInspector::update_tree() {
 			}
 		}
 
-		// Recreate the category vbox if it was reset.
+		// Properties following Script belong back in the main inspector.
+		if (category_vbox && category_vbox->get_parent() == begin_vbox) {
+			category_vbox = nullptr;
+		}
 		if (category_vbox == nullptr) {
 			category_vbox = memnew(VBoxContainer);
 			category_vbox->set_theme_type_variation(SNAME("EditorPropertyContainer"));
 			category_vbox->hide();
-			main_vbox->add_child(category_vbox);
+			if (p.name == "script") {
+				begin_vbox->add_child(category_vbox);
+				begin_vbox->move_child(category_vbox, 0);
+				begin_vbox->show();
+			} else {
+				class_contents->add_child(category_vbox);
+			}
 		}
 
 		// Find the correct section/vbox to add the property editor to.
@@ -4913,6 +4997,9 @@ void EditorInspector::update_tree() {
 
 				Color c = sscolor;
 				c.a /= level;
+				if (!class_key.is_empty() && array_prefix.is_empty()) {
+					section->session_key = class_key + "::" + acc_path;
+				}
 				section->setup(acc_path, label, object, c, use_folding, section_depth, level);
 				section->set_tooltip_text(tooltip);
 
@@ -5489,6 +5576,7 @@ void EditorInspector::_clear(bool p_hide_plugins) {
 	property_selected = StringName();
 	property_focusable = -1;
 	editor_property_map.clear();
+	foldable_categories.clear();
 	sections.clear();
 	pending.clear();
 	restart_request_props.clear();
@@ -5657,6 +5745,9 @@ bool EditorInspector::is_using_folding() {
 }
 
 void EditorInspector::collapse_all_folding() {
+	for (EditorInspectorCategory *category : foldable_categories) {
+		category->_set_expanded(false);
+	}
 	for (EditorInspectorSection *E : sections) {
 		E->fold();
 	}
@@ -5669,6 +5760,9 @@ void EditorInspector::collapse_all_folding() {
 }
 
 void EditorInspector::expand_all_folding() {
+	for (EditorInspectorCategory *category : foldable_categories) {
+		category->_set_expanded(true);
+	}
 	for (EditorInspectorSection *E : sections) {
 		E->unfold();
 	}
@@ -5680,6 +5774,14 @@ void EditorInspector::expand_all_folding() {
 }
 
 void EditorInspector::expand_revertable() {
+	for (EditorInspectorCategory *category : foldable_categories) {
+		for (EditorProperty *property : category->category_properties) {
+			if (property->can_revert_to_default()) {
+				category->_set_expanded(true);
+				break;
+			}
+		}
+	}
 	HashSet<EditorInspectorSection *> sections_to_unfold[2];
 	for (EditorInspectorSection *E : sections) {
 		if (E->has_revertable_properties()) {

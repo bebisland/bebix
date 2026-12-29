@@ -332,10 +332,19 @@ void Node::_propagate_ready() {
 	notification(NOTIFICATION_POST_ENTER_TREE);
 
 	if (data.ready_first) {
-		data.ready_first = false;
-		notification(NOTIFICATION_READY);
-		emit_signal(SceneStringName(ready));
+		if (data.active_in_tree) {
+			_notify_ready();
+		} else {
+			data.pending_ready = true;
+		}
 	}
+}
+
+void Node::_notify_ready() {
+	data.pending_ready = false;
+	data.ready_first = false;
+	notification(NOTIFICATION_READY);
+	emit_signal(SceneStringName(ready));
 }
 
 void Node::_propagate_enter_tree() {
@@ -425,6 +434,7 @@ void Node::_propagate_exit_tree() {
 	data.blocked--;
 
 	GDVIRTUAL_CALL(_exit_tree);
+	data.pending_ready = false;
 
 	emit_signal(SceneStringName(tree_exiting));
 
@@ -666,6 +676,47 @@ bool Node::is_physics_processing_internal() const {
 	return data.physics_process_internal;
 }
 
+void Node::set_node_active(bool p_active) {
+	ERR_MAIN_THREAD_GUARD;
+	if (data.active == p_active) {
+		return;
+	}
+	data.active = p_active;
+	_update_active(!data.parent || data.parent->data.active_in_tree);
+#ifdef TOOLS_ENABLED
+	_emit_editor_state_changed();
+#endif
+}
+
+void Node::_update_active(bool p_parent_active) {
+	const bool active = data.active && p_parent_active;
+	if (data.active_in_tree == active) {
+		return;
+	}
+	const bool was_processing = can_process();
+	const bool was_enabled = _is_enabled();
+	data.active_in_tree = active;
+	_active_changed();
+	if (is_inside_tree()) {
+		if (was_processing != can_process()) {
+			notification(can_process() ? NOTIFICATION_UNPAUSED : NOTIFICATION_PAUSED);
+		}
+		if (was_enabled != _is_enabled()) {
+			notification(_is_enabled() ? NOTIFICATION_ENABLED : NOTIFICATION_DISABLED);
+		}
+	}
+
+	data.blocked++;
+	for (KeyValue<StringName, Node *> &K : data.children) {
+		K.value->_update_active(data.active_in_tree);
+	}
+	data.blocked--;
+
+	if (data.active_in_tree && data.pending_ready) {
+		_notify_ready();
+	}
+}
+
 void Node::set_process_mode(ProcessMode p_mode) {
 	ERR_THREAD_GUARD
 	if (data.process_mode == p_mode) {
@@ -758,11 +809,11 @@ Node::ProcessMode Node::get_process_mode() const {
 void Node::_propagate_process_owner(Node *p_owner, int p_pause_notification, int p_enabled_notification) {
 	data.process_owner = p_owner;
 
-	if (p_pause_notification != 0) {
+	if (data.active_in_tree && p_pause_notification != 0) {
 		notification(p_pause_notification);
 	}
 
-	if (p_enabled_notification != 0) {
+	if (data.active_in_tree && p_enabled_notification != 0) {
 		notification(p_enabled_notification);
 	}
 
@@ -909,6 +960,9 @@ bool Node::can_process() const {
 }
 
 bool Node::_can_process(bool p_paused) const {
+	if (!data.active_in_tree) {
+		return false;
+	}
 	ProcessMode process_mode;
 
 	if (!is_inside_tree()) {
@@ -990,6 +1044,9 @@ void Node::reset_physics_interpolation() {
 }
 
 bool Node::_is_enabled() const {
+	if (!data.active_in_tree) {
+		return false;
+	}
 	ProcessMode process_mode;
 
 	if (data.process_mode == PROCESS_MODE_INHERIT) {
@@ -1693,6 +1750,7 @@ void Node::_add_child_nocheck(Node *p_child, const StringName &p_name, InternalM
 	}
 
 	p_child->data.parent = this;
+	p_child->_update_active(data.active_in_tree);
 
 	if (!data.children_cache_dirty && can_push_back) {
 		data.children_cache.push_back(p_child);
@@ -1795,6 +1853,7 @@ void Node::remove_child(RequiredParam<Node> p_child) {
 	ERR_FAIL_COND_MSG(!success, "Children name does not match parent name in hashtable, this is a bug.");
 
 	child->data.parent = nullptr;
+	child->_update_active(true);
 	child->data.index = -1;
 
 	notification(NOTIFICATION_CHILD_ORDER_CHANGED);
@@ -3891,6 +3950,9 @@ void Node::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_processing_unhandled_input"), &Node::is_processing_unhandled_input);
 	ClassDB::bind_method(D_METHOD("set_process_unhandled_key_input", "enable"), &Node::set_process_unhandled_key_input);
 	ClassDB::bind_method(D_METHOD("is_processing_unhandled_key_input"), &Node::is_processing_unhandled_key_input);
+	ClassDB::bind_method(D_METHOD("set_active", "active"), &Node::set_node_active);
+	ClassDB::bind_method(D_METHOD("is_active"), &Node::is_node_active);
+	ClassDB::bind_method(D_METHOD("is_active_in_tree"), &Node::is_active_in_tree);
 	ClassDB::bind_method(D_METHOD("set_process_mode", "mode"), &Node::set_process_mode);
 	ClassDB::bind_method(D_METHOD("get_process_mode"), &Node::get_process_mode);
 	ClassDB::bind_method(D_METHOD("can_process"), &Node::can_process);
@@ -4115,6 +4177,7 @@ void Node::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "owner", PROPERTY_HINT_RESOURCE_TYPE, Node::get_class_static(), PROPERTY_USAGE_NONE), "set_owner", "get_owner");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "multiplayer", PROPERTY_HINT_RESOURCE_TYPE, MultiplayerAPI::get_class_static(), PROPERTY_USAGE_NONE), "", "get_multiplayer");
 
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "active"), "set_active", "is_active");
 	ADD_GROUP("Process", "process_");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "process_mode", PROPERTY_HINT_ENUM, "Inherit,Pausable,When Paused,Always,Disabled"), "set_process_mode", "get_process_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "process_priority"), "set_process_priority", "get_process_priority");
@@ -4169,6 +4232,9 @@ Node::Node() {
 #endif
 	// Default member initializer for bitfield is a C++20 extension, so:
 
+	data.active = true;
+	data.active_in_tree = true;
+	data.pending_ready = false;
 	data.process_mode = PROCESS_MODE_INHERIT;
 	data.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_INHERIT;
 

@@ -288,6 +288,9 @@ private:
 
 		bool ready_notified : 1;
 		bool ready_first : 1;
+		bool active : 1;
+		bool active_in_tree : 1;
+		bool pending_ready : 1;
 
 		mutable bool is_auto_translating : 1;
 		mutable bool is_auto_translate_dirty : 1;
@@ -313,6 +316,8 @@ private:
 
 	void _propagate_enter_tree();
 	void _propagate_ready();
+	void _update_active(bool p_parent_active);
+	void _notify_ready();
 	void _propagate_exit_tree();
 	void _propagate_after_exit_tree();
 	void _propagate_physics_interpolated(bool p_interpolated);
@@ -378,6 +383,7 @@ protected:
 	void _block() { data.blocked++; }
 	void _unblock() { data.blocked--; }
 
+	virtual void _active_changed() {}
 	void _notification(int p_notification);
 
 	virtual void _physics_interpolated_changed();
@@ -759,6 +765,9 @@ public:
 
 	void replace_by(RequiredParam<Node> p_node, bool p_keep_groups = false);
 
+	void set_node_active(bool p_active);
+	bool is_node_active() const { return data.active; }
+	bool is_active_in_tree() const { return data.active_in_tree; }
 	void set_process_mode(ProcessMode p_mode);
 	ProcessMode get_process_mode() const;
 	bool can_process() const;

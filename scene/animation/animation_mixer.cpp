@@ -137,7 +137,7 @@ void AnimationMixer::_get_property_list(List<PropertyInfo> *p_list) const {
 
 void AnimationMixer::_validate_property(PropertyInfo &p_property) const {
 #ifdef TOOLS_ENABLED // `editing` is surrounded by TOOLS_ENABLED so this should also be.
-	if (Engine::get_singleton()->is_editor_hint() && editing && (p_property.name == "active" || p_property.name == "deterministic" || p_property.name == "root_motion_track")) {
+	if (Engine::get_singleton()->is_editor_hint() && editing && (p_property.name == "mixer_active" || p_property.name == "deterministic" || p_property.name == "root_motion_track")) {
 		p_property.usage |= PROPERTY_USAGE_READ_ONLY;
 		return;
 	}
@@ -2468,8 +2468,8 @@ void AnimationMixer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_animation_list"), &AnimationMixer::_get_animation_list);
 
 	/* ---- General settings for animation ---- */
-	ClassDB::bind_method(D_METHOD("set_active", "active"), &AnimationMixer::set_active);
-	ClassDB::bind_method(D_METHOD("is_active"), &AnimationMixer::is_active);
+	ClassDB::bind_method(D_METHOD("set_mixer_active", "mixer_active"), &AnimationMixer::set_active);
+	ClassDB::bind_method(D_METHOD("is_mixer_active"), &AnimationMixer::is_active);
 
 	ClassDB::bind_method(D_METHOD("set_deterministic", "deterministic"), &AnimationMixer::set_deterministic);
 	ClassDB::bind_method(D_METHOD("is_deterministic"), &AnimationMixer::is_deterministic);
@@ -2515,7 +2515,7 @@ void AnimationMixer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_reset_on_save_enabled", "enabled"), &AnimationMixer::set_reset_on_save_enabled);
 	ClassDB::bind_method(D_METHOD("is_reset_on_save_enabled"), &AnimationMixer::is_reset_on_save_enabled);
 
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "active"), "set_active", "is_active");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "mixer_active"), "set_mixer_active", "is_mixer_active");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "deterministic"), "set_deterministic", "is_deterministic");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "reset_on_save", PROPERTY_HINT_NONE, ""), "set_reset_on_save_enabled", "is_reset_on_save_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, "root_node"), "set_root_node", "get_root_node");

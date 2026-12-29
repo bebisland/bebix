@@ -51,7 +51,7 @@
 		</method>
 	</methods>
 	<members>
-		<member name="active" type="bool" setter="set_active" getter="is_active" default="true">
+		<member name="modifier_active" type="bool" setter="set_modifier_active" getter="is_modifier_active" default="true">
 			If [code]true[/code], the [SkeletonModifier3D] will be processing.
 		</member>
 		<member name="influence" type="float" setter="set_influence" getter="get_influence" default="1.0">

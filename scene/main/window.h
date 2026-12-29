@@ -132,6 +132,8 @@ private:
 	mutable Mode toggle_fullscreen_previous_mode = mode;
 	mutable bool flags[FLAG_MAX] = {};
 	bool visible = true;
+	bool requested_visible = true;
+	void _set_effective_visible(bool p_visible);
 	bool focused = false;
 	WindowInitialPosition initial_position = WINDOW_INITIAL_POSITION_ABSOLUTE;
 	bool force_native = false;
@@ -279,6 +281,7 @@ protected:
 	virtual void _update_theme_item_cache();
 	virtual void _input_from_window(const Ref<InputEvent> &p_event) {}
 
+	void _active_changed() override;
 	void _notification(int p_what);
 	static void _bind_methods();
 

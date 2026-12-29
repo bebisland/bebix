@@ -71,12 +71,18 @@ Transform2D CanvasItem::_edit_get_transform() const {
 
 bool CanvasItem::is_visible_in_tree() const {
 	ERR_READ_THREAD_GUARD_V(false);
-	return visible && parent_visible_in_tree;
+	return visible && parent_visible_in_tree && is_active_in_tree();
+}
+
+void CanvasItem::_active_changed() {
+	if (visible && parent_visible_in_tree) {
+		_handle_visibility_change(is_active_in_tree());
+	}
 }
 
 void CanvasItem::_propagate_visibility_changed(bool p_parent_visible_in_tree) {
 	parent_visible_in_tree = p_parent_visible_in_tree;
-	if (!visible) {
+	if (!visible || !is_active_in_tree()) {
 		return;
 	}
 
@@ -91,7 +97,7 @@ void CanvasItem::set_visible(bool p_visible) {
 
 	visible = p_visible;
 
-	if (!parent_visible_in_tree) {
+	if (!parent_visible_in_tree || !is_active_in_tree()) {
 		notification(NOTIFICATION_VISIBILITY_CHANGED);
 		return;
 	}
@@ -111,8 +117,8 @@ void CanvasItem::_handle_visibility_change(bool p_visible) {
 	queue_accessibility_update();
 
 	_block();
-	for (int i = 0; i < get_child_count(); i++) {
-		CanvasItem *c = Object::cast_to<CanvasItem>(get_child(i));
+	for (int i = 0; i < get_child_count(true); i++) {
+		CanvasItem *c = Object::cast_to<CanvasItem>(get_child(i, true));
 
 		if (c) { // Should the top_levels stop propagation? I think so, but...
 			c->_propagate_visibility_changed(p_visible);
@@ -535,7 +541,7 @@ void CanvasItem::update_draw_order() {
 }
 
 void CanvasItem::_window_visibility_changed() {
-	_propagate_visibility_changed(window->is_visible());
+	_propagate_visibility_changed(window->is_visible() && window->is_active_in_tree());
 }
 
 void CanvasItem::queue_redraw() {

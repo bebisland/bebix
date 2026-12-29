@@ -158,13 +158,13 @@ void SkeletonModifier3D::_notification(int p_what) {
 void SkeletonModifier3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_skeleton"), &SkeletonModifier3D::get_skeleton);
 
-	ClassDB::bind_method(D_METHOD("set_active", "active"), &SkeletonModifier3D::set_active);
-	ClassDB::bind_method(D_METHOD("is_active"), &SkeletonModifier3D::is_active);
+	ClassDB::bind_method(D_METHOD("set_modifier_active", "modifier_active"), &SkeletonModifier3D::set_active);
+	ClassDB::bind_method(D_METHOD("is_modifier_active"), &SkeletonModifier3D::is_active);
 
 	ClassDB::bind_method(D_METHOD("set_influence", "influence"), &SkeletonModifier3D::set_influence);
 	ClassDB::bind_method(D_METHOD("get_influence"), &SkeletonModifier3D::get_influence);
 
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "active"), "set_active", "is_active");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "modifier_active"), "set_modifier_active", "is_modifier_active");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "influence", PROPERTY_HINT_RANGE, "0,1,0.001"), "set_influence", "get_influence");
 
 	ADD_SIGNAL(MethodInfo("modification_processed"));

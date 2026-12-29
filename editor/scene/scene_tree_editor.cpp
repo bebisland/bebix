@@ -105,27 +105,30 @@ void SceneTreeEditor::_gui_input(const Ref<InputEvent> &p_event) {
 			if (mb->is_pressed()) {
 				Vector2 tree_mouse_pos = tree->get_transform().xform_inv(mb->get_position());
 				int tree_button_id = tree->get_button_id_at_position(tree_mouse_pos);
-				if (tree_button_id == BUTTON_VISIBILITY) {
+				if (tree_button_id == BUTTON_VISIBILITY || tree_button_id == BUTTON_ACTIVE) {
 					TreeItem *tree_item = tree->get_item_at_position(tree_mouse_pos);
 					ERR_FAIL_NULL(tree_item);
 					NodePath node_path = tree_item->get_metadata(0);
 					Node *node = get_scene_node()->get_node_or_null(node_path);
 					if (node != nullptr) {
-						visibility_drag_value = !node->call(SceneStringName(is_visible));
-						visibility_drag_start_pos = tree_mouse_pos;
-						visibility_drag_start_node = node->get_instance_id();
+						toggle_drag_button = tree_button_id;
+						toggle_drag_getter = tree_button_id == BUTTON_ACTIVE ? SNAME("is_active") : SceneStringName(is_visible);
+						toggle_drag_setter = tree_button_id == BUTTON_ACTIVE ? SNAME("set_active") : SNAME("set_visible");
+						toggle_drag_value = !node->call(toggle_drag_getter);
+						toggle_drag_start_pos = tree_mouse_pos;
+						toggle_drag_start_node = node->get_instance_id();
 					}
 				}
-			} else if (mb->is_released() && visibility_drag_start_node.is_valid()) {
-				if (!visibility_drag_nodes.is_empty()) {
+			} else if (mb->is_released() && toggle_drag_start_node.is_valid()) {
+				if (!toggle_drag_nodes.is_empty()) {
 					EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-					undo_redo->create_action(vformat(TTR("Toggle Visibility of %d Nodes"), visibility_drag_nodes.size()));
+					undo_redo->create_action(vformat(toggle_drag_button == BUTTON_ACTIVE ? TTR("Toggle Activity of %d Nodes") : TTR("Toggle Visibility of %d Nodes"), toggle_drag_nodes.size()));
 
-					for (ObjectID id : visibility_drag_nodes) {
+					for (ObjectID id : toggle_drag_nodes) {
 						Node *node = ObjectDB::get_instance<Node>(id);
 						if (node != nullptr) {
-							undo_redo->add_do_method(node, "set_visible", visibility_drag_value);
-							undo_redo->add_undo_method(node, "set_visible", !visibility_drag_value);
+							undo_redo->add_do_method(node, toggle_drag_setter, toggle_drag_value);
+							undo_redo->add_undo_method(node, toggle_drag_setter, !toggle_drag_value);
 						}
 					}
 
@@ -133,10 +136,10 @@ void SceneTreeEditor::_gui_input(const Ref<InputEvent> &p_event) {
 				}
 
 				// Defer this so that `_cell_button_pressed` can still react to the dragging.
-				callable_mp(this, &SceneTreeEditor::_reset_visibility_drag).call_deferred();
+				callable_mp(this, &SceneTreeEditor::_reset_toggle_drag).call_deferred();
 			}
-		} else if (mb->get_button_index() == MouseButton::RIGHT && visibility_drag_start_node.is_valid()) {
-			_reset_visibility_drag();
+		} else if (mb->get_button_index() == MouseButton::RIGHT && toggle_drag_start_node.is_valid()) {
+			_reset_toggle_drag();
 			accept_event();
 		}
 
@@ -145,24 +148,24 @@ void SceneTreeEditor::_gui_input(const Ref<InputEvent> &p_event) {
 
 	Ref<InputEventMouseMotion> mm = p_event;
 	if (mm.is_valid()) {
-		if (visibility_drag_start_node.is_valid()) {
+		if (toggle_drag_start_node.is_valid()) {
 			Vector2 tree_mouse_pos = tree->get_transform().xform_inv(mm->get_position());
 			int tree_button_id = tree->get_button_id_at_position(tree_mouse_pos);
-			bool crossed_drag_threshold = visibility_drag_start_pos.distance_to(tree_mouse_pos) > get_viewport()->get_drag_threshold();
-			if (tree_button_id == BUTTON_VISIBILITY && (crossed_drag_threshold || !visibility_drag_nodes.is_empty())) {
-				Node *start_node = ObjectDB::get_instance<Node>(visibility_drag_start_node);
-				if (start_node != nullptr && (bool)start_node->call(SceneStringName(is_visible)) != visibility_drag_value) {
-					start_node->call("set_visible", visibility_drag_value);
-					visibility_drag_nodes.push_back(visibility_drag_start_node);
+			bool crossed_drag_threshold = toggle_drag_start_pos.distance_to(tree_mouse_pos) > get_viewport()->get_drag_threshold();
+			if (tree_button_id == toggle_drag_button && (crossed_drag_threshold || !toggle_drag_nodes.is_empty())) {
+				Node *start_node = ObjectDB::get_instance<Node>(toggle_drag_start_node);
+				if (start_node != nullptr && (bool)start_node->call(toggle_drag_getter) != toggle_drag_value) {
+					start_node->call(toggle_drag_setter, toggle_drag_value);
+					toggle_drag_nodes.push_back(toggle_drag_start_node);
 				}
 
 				TreeItem *tree_item = tree->get_item_at_position(tree_mouse_pos);
 				ERR_FAIL_NULL(tree_item);
 				NodePath node_path = tree_item->get_metadata(0);
 				Node *node = get_scene_node()->get_node_or_null(node_path);
-				if (node != nullptr && (bool)node->call(SceneStringName(is_visible)) != visibility_drag_value) {
-					node->call("set_visible", visibility_drag_value);
-					visibility_drag_nodes.push_back(node->get_instance_id());
+				if (node != nullptr && (bool)node->call(toggle_drag_getter) != toggle_drag_value) {
+					node->call(toggle_drag_setter, toggle_drag_value);
+					toggle_drag_nodes.push_back(node->get_instance_id());
 				}
 			}
 		}
@@ -171,8 +174,8 @@ void SceneTreeEditor::_gui_input(const Ref<InputEvent> &p_event) {
 	}
 
 	if (p_event->is_action_type()) {
-		if (p_event->is_action_pressed(SNAME("ui_cancel")) && visibility_drag_start_node.is_valid()) {
-			_reset_visibility_drag();
+		if (p_event->is_action_pressed(SNAME("ui_cancel")) && toggle_drag_start_node.is_valid()) {
+			_reset_toggle_drag();
 			accept_event();
 		}
 	}
@@ -210,8 +213,23 @@ void SceneTreeEditor::_cell_button_pressed(Object *p_item, int p_column, int p_i
 			emit_signal(SNAME("open_script"), script_typed);
 		}
 
+	} else if (p_id == BUTTON_ACTIVE) {
+		if (!toggle_drag_nodes.is_empty()) {
+			return;
+		}
+		undo_redo->create_action(TTR("Toggle Active"));
+		List<Node *> selection = editor_selection->get_top_selected_node_list();
+		if (!selection.find(n)) {
+			selection.clear();
+			selection.push_back(n);
+		}
+		for (Node *node : selection) {
+			undo_redo->add_do_property(node, "active", !n->is_node_active());
+			undo_redo->add_undo_property(node, "active", node->is_node_active());
+		}
+		undo_redo->commit_action();
 	} else if (p_id == BUTTON_VISIBILITY) {
-		if (!visibility_drag_nodes.is_empty()) {
+		if (!toggle_drag_nodes.is_empty()) {
 			return;
 		}
 
@@ -454,6 +472,7 @@ void SceneTreeEditor::_update_node_subtree(Node *p_node, TreeItem *p_parent, boo
 	_update_node(p_node, item, part_of_subscene);
 	I->value.dirty = false;
 	I->value.can_process = is_scene_tree_dock && p_node->can_process();
+	I->value.active_in_tree = p_node->is_active_in_tree();
 
 	// Force update all our children if we are new or if we were forced to update.
 	bool force_update_children = p_force || is_new;
@@ -715,6 +734,10 @@ void SceneTreeEditor::_update_node(Node *p_node, TreeItem *p_item, bool p_part_o
 			p_item->add_button(0, get_editor_theme_icon(SNAME("Group")), BUTTON_GROUP, false, TTR("Children are not selectable.\nClick to make them selectable."));
 		}
 
+		p_item->add_button(0, get_editor_theme_icon(p_node->is_node_active() ? SNAME("NodeActive") : SNAME("NodeDisabled")), BUTTON_ACTIVE, false, TTR("Toggle Active"));
+		if (p_node->is_node_active() && !p_node->is_active_in_tree()) {
+			p_item->set_button_color(0, p_item->get_button_count(0) - 1, Color(1, 1, 1, 0.4));
+		}
 		if (p_node->has_method(SceneStringName(is_visible)) && p_node->has_method(SNAME("set_visible")) && p_node->has_signal(SceneStringName(visibility_changed))) {
 			bool is_visible = p_node->call(SceneStringName(is_visible));
 			if (is_visible) {
@@ -971,7 +994,7 @@ void SceneTreeEditor::_node_editor_state_changed(Node *p_node) {
 	node_cache.mark_dirty(p_node);
 	HashMap<Node *, CachedNode>::Iterator I = node_cache.get(p_node, false);
 	if (I) {
-		if (p_node->is_inside_tree() && p_node->can_process() != I->value.can_process) {
+		if (p_node->is_inside_tree() && (p_node->can_process() != I->value.can_process || p_node->is_active_in_tree() != I->value.active_in_tree)) {
 			// All our children also change process mode.
 			node_cache.mark_children_dirty(p_node, true);
 		}
@@ -1483,11 +1506,12 @@ void SceneTreeEditor::_tree_scroll_to_item(ObjectID p_item_id, bool p_center_on_
 	}
 }
 
-void SceneTreeEditor::_reset_visibility_drag() {
-	visibility_drag_value = false;
-	visibility_drag_start_pos = Vector2();
-	visibility_drag_start_node = ObjectID();
-	visibility_drag_nodes.clear();
+void SceneTreeEditor::_reset_toggle_drag() {
+	toggle_drag_button = -1;
+	toggle_drag_value = false;
+	toggle_drag_start_pos = Vector2();
+	toggle_drag_start_node = ObjectID();
+	toggle_drag_nodes.clear();
 }
 
 void SceneTreeEditor::_notification(int p_what) {
@@ -1556,7 +1580,7 @@ void SceneTreeEditor::_notification(int p_what) {
 
 		case NOTIFICATION_APPLICATION_FOCUS_OUT:
 		case NOTIFICATION_WM_WINDOW_FOCUS_OUT: {
-			_reset_visibility_drag();
+			_reset_toggle_drag();
 		} break;
 	}
 }

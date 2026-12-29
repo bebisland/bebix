@@ -615,6 +615,12 @@
 				Returns [code]true[/code] if [param path] points to a valid node and its subnames point to a valid [Resource], e.g. [code]Area2D/CollisionShape2D:shape[/code]. Properties that are not [Resource] types (such as nodes or other [Variant] types) are not considered. See also [method get_node_and_resource].
 			</description>
 		</method>
+		<method name="is_active_in_tree" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if this node and all its parents have [member active] enabled. This also works for detached hierarchies.
+			</description>
+		</method>
 		<method name="is_ancestor_of" qualifiers="const">
 			<return type="bool" />
 			<param index="0" name="node" type="Node" />
@@ -1038,6 +1044,10 @@
 		</method>
 	</methods>
 	<members>
+		<member name="active" type="bool" setter="set_active" getter="is_active" default="true">
+			Disabling this node hides its subtree and suspends processing, including for children using [constant PROCESS_MODE_ALWAYS]. Enabling it restores visibility according to each node’s own [code]visible[/code] and [member active] settings.
+			An inactive node still runs [method Object._init] and [method _enter_tree]. Its first [method _ready] is deferred until activation in the tree. Reactivating a ready node resumes processing without repeating [method _ready]. Use [method is_active_in_tree] to check inherited activity.
+		</member>
 		<member name="auto_translate_mode" type="int" setter="set_auto_translate_mode" getter="get_auto_translate_mode" enum="Node.AutoTranslateMode" default="0">
 			Defines if any text should automatically change to its translated version depending on the current locale (for nodes such as [Label], [RichTextLabel], [Window], etc.). Also decides if the node's strings should be parsed for translation template generation.
 			[b]Note:[/b] For the root node, auto translate mode can also be set via [member ProjectSettings.internationalization/rendering/root_node_auto_translate].

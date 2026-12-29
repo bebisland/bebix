@@ -551,7 +551,7 @@ Transform3D Node3D::get_global_transform_interpolated() {
 		bool visible_in_tree = true;
 
 		while (s) {
-			if (!s->data.visible) {
+			if (!s->data.visible || !s->is_active_in_tree()) {
 				visible_in_tree = false;
 				visible = false;
 			} else {
@@ -1081,13 +1081,21 @@ Ref<World3D> Node3D::get_world_3d() const {
 	return data.viewport->find_world_3d();
 }
 
+void Node3D::_active_changed() {
+	const bool was_visible = data.visible_in_tree;
+	_update_visible_in_tree();
+	if (is_inside_tree() && was_visible != data.visible_in_tree) {
+		_propagate_visibility_changed();
+	}
+}
+
 void Node3D::_update_visible_in_tree() {
 	_propagate_visible_in_tree(data.parent ? data.parent->data.visible_in_tree : true);
 }
 
 void Node3D::_propagate_visible_in_tree(bool p_visible_in_tree) {
 	// If any node is invisible, the propagation changes to invisible below.
-	p_visible_in_tree &= is_visible();
+	p_visible_in_tree &= is_visible() && is_active_in_tree();
 
 	// No change.
 	if (data.visible_in_tree == p_visible_in_tree) {
@@ -1117,7 +1125,7 @@ void Node3D::_propagate_visibility_changed() {
 	for (uint32_t n = 0; n < data.node3d_children.size(); n++) {
 		Node3D *s = data.node3d_children[n];
 
-		if (s->data.visible) {
+		if (s->data.visible && s->is_active_in_tree()) {
 			s->_propagate_visibility_changed();
 		}
 	}
@@ -1162,7 +1170,7 @@ bool Node3D::_is_visible_in_tree_reference() const {
 	const Node3D *s = this;
 
 	while (s) {
-		if (!s->data.visible) {
+		if (!s->data.visible || !s->is_active_in_tree()) {
 			return false;
 		}
 		s = s->data.parent;

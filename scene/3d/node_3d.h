@@ -226,6 +226,7 @@ protected:
 	virtual void fti_pump_xform();
 	virtual void fti_pump_property() {}
 
+	void _active_changed() override;
 	void _notification(int p_what);
 	static void _bind_methods();
 

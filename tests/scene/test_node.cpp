@@ -35,6 +35,7 @@ TEST_FORCE_LINK(test_node)
 #include "core/io/file_access.h"
 #include "core/io/resource_saver.h"
 #include "core/object/class_db.h"
+#include "scene/2d/node_2d.h"
 #include "scene/main/node.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
@@ -109,6 +110,50 @@ public:
 		add_child(internal, false, INTERNAL_MODE_BACK);
 	}
 };
+
+TEST_CASE("[SceneTree][Node] Inactive subtrees preserve local visibility") {
+	Node *parent = memnew(Node);
+	Node2D *child = memnew(Node2D);
+	parent->add_child(child);
+	SceneTree::get_singleton()->get_root()->add_child(parent);
+
+	CHECK(child->is_visible_in_tree());
+	parent->set_node_active(false);
+	CHECK(child->is_visible());
+	CHECK_FALSE(child->is_visible_in_tree());
+	child->hide();
+	parent->set_node_active(true);
+	CHECK_FALSE(child->is_visible_in_tree());
+	child->set_node_active(false);
+	child->show();
+	CHECK_FALSE(child->is_visible_in_tree());
+	child->set_node_active(true);
+	CHECK(child->is_visible_in_tree());
+	memdelete(parent);
+}
+
+TEST_CASE("[SceneTree][Node] Activity is inherited independently of process mode") {
+	Node *parent = memnew(Node);
+	Node *child = memnew(Node);
+	child->set_process_mode(Node::PROCESS_MODE_ALWAYS);
+	parent->set_node_active(false);
+	parent->add_child(child);
+	SceneTree::get_singleton()->get_root()->add_child(parent);
+
+	CHECK(child->is_node_active());
+	CHECK_FALSE(child->is_active_in_tree());
+	CHECK_FALSE(child->is_ready());
+	CHECK_FALSE(child->can_process());
+	parent->set_node_active(true);
+	CHECK(child->is_ready());
+	CHECK(child->can_process());
+	child->set_node_active(false);
+	parent->set_node_active(false);
+	parent->set_node_active(true);
+	CHECK_FALSE(child->is_node_active());
+	CHECK_FALSE(child->can_process());
+	memdelete(parent);
+}
 
 TEST_CASE("[SceneTree][Node] Testing node operations with a very simple scene tree") {
 	Node *node = memnew(Node);

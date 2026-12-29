@@ -432,9 +432,12 @@ bool Tween::step(double p_delta) {
 }
 
 bool Tween::can_process(bool p_tree_paused) const {
-	if (is_bound && pause_mode == TWEEN_PAUSE_BOUND) {
+	if (is_bound) {
 		Node *node = get_bound_node();
-		if (node) {
+		if (node && !node->is_active_in_tree()) {
+			return false;
+		}
+		if (node && pause_mode == TWEEN_PAUSE_BOUND) {
 			return node->is_inside_tree() && node->can_process();
 		}
 	}

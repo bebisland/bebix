@@ -434,6 +434,9 @@ class EditorInspectorCategory : public Control {
 	int color_level = -1;
 
 	LocalVector<EditorProperty *> category_properties;
+	VBoxContainer *content = nullptr;
+	void _set_expanded(bool p_expanded);
+	void _accessibility_toggle(const Variant &p_data);
 
 	void _handle_menu_option(int p_option);
 	void _popup_context_menu(const Point2i &p_position);
@@ -479,6 +482,9 @@ class EditorInspectorSection : public Container {
 
 	String label;
 	String section;
+	String session_key;
+	bool _is_unfolded() const;
+	void _remember_unfolded(bool p_unfolded);
 	Color bg_color;
 	bool vbox_added = false; // Optimization.
 	bool foldable = false;
@@ -804,6 +810,7 @@ private:
 	// Map used to cache the instantiated editors.
 	HashMap<StringName, List<EditorProperty *>> editor_property_map;
 	List<EditorInspectorSection *> sections;
+	LocalVector<EditorInspectorCategory *> foldable_categories;
 	HashSet<StringName> pending;
 
 	void _clear(bool p_hide_plugins = true);

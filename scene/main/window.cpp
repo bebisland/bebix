@@ -1064,8 +1064,23 @@ void Window::_accessibility_notify_exit(Node *p_node) {
 	}
 }
 
+void Window::_active_changed() {
+	if (!is_inside_tree() || get_parent()) {
+		_set_effective_visible(requested_visible && is_active_in_tree());
+	}
+}
+
 void Window::set_visible(bool p_visible) {
 	ERR_MAIN_THREAD_GUARD;
+	if (requested_visible == p_visible) {
+		return;
+	}
+	ERR_FAIL_COND_MSG(is_inside_tree() && !get_parent(), "Can't change visibility of main window.");
+	requested_visible = p_visible;
+	_set_effective_visible(requested_visible && is_active_in_tree());
+}
+
+void Window::_set_effective_visible(bool p_visible) {
 	if (visible == p_visible) {
 		return;
 	}
@@ -1296,7 +1311,7 @@ bool Window::is_exclusive() const {
 
 bool Window::is_visible() const {
 	ERR_READ_THREAD_GUARD_V(false);
-	return visible;
+	return requested_visible;
 }
 
 Size2i Window::_clamp_window_size(const Size2i &p_size) {
@@ -1520,7 +1535,7 @@ void Window::set_force_native(bool p_force_native) {
 	if (force_native == p_force_native) {
 		return;
 	}
-	if (is_visible() && !is_in_edited_scene_root()) {
+	if (visible && !is_in_edited_scene_root()) {
 		ERR_FAIL_MSG("Can't change \"force_native\" while a window is displayed. Consider hiding window before changing this value.");
 	}
 	if (window_id == DisplayServerEnums::MAIN_WINDOW_ID) {
@@ -1740,7 +1755,7 @@ void Window::_notification(int p_what) {
 			} else {
 				if (!get_parent()) {
 					// It's the root window!
-					visible = true; // Always visible.
+					requested_visible = visible = true; // Always visible.
 					window_id = DisplayServerEnums::MAIN_WINDOW_ID;
 					fullscreen_shortcut_enabled = GLOBAL_GET("display/window/size/enable_toggle_fullscreen_shortcut");
 					focused_window = this;
@@ -1823,7 +1838,7 @@ void Window::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_VISIBILITY_CHANGED: {
-			if (unparent_when_invisible && !is_visible()) {
+			if (unparent_when_invisible && !visible) {
 				Node *p = get_parent();
 				if (p) {
 					p->remove_child(this);
@@ -2527,7 +2542,7 @@ Rect2i Window::get_usable_parent_rect() const {
 	if (is_embedded()) {
 		parent_rect = get_embedder()->get_visible_rect();
 	} else {
-		const Window *w = is_visible() ? this : get_parent_visible_window();
+		const Window *w = visible ? this : get_parent_visible_window();
 		//find a parent that can contain us
 		ERR_FAIL_NULL_V(w, Rect2());
 

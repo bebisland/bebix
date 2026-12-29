@@ -287,7 +287,7 @@
 		</method>
 	</methods>
 	<members>
-		<member name="active" type="bool" setter="set_active" getter="is_active" default="true">
+		<member name="mixer_active" type="bool" setter="set_mixer_active" getter="is_mixer_active" default="true">
 			If [code]true[/code], the [AnimationMixer] will be processing.
 		</member>
 		<member name="audio_max_polyphony" type="int" setter="set_audio_max_polyphony" getter="get_audio_max_polyphony" default="32">

@@ -206,6 +206,7 @@ protected:
 
 	void set_canvas_item_use_identity_transform(bool p_enable);
 
+	void _active_changed() override;
 	void _notification(int p_what);
 	static void _bind_methods();
 

@@ -57,6 +57,7 @@ class SceneTreeEditor : public Control {
 		BUTTON_GROUPS = 7,
 		BUTTON_PIN = 8,
 		BUTTON_UNIQUE = 9,
+		BUTTON_ACTIVE = 10,
 	};
 
 	struct CachedNode {
@@ -75,6 +76,7 @@ class SceneTreeEditor : public Control {
 
 		// To know whether to update children or not.
 		bool can_process = false;
+		bool active_in_tree = true;
 
 		CachedNode() = delete; // Always an error.
 		CachedNode(Node *p_node, TreeItem *p_item) :
@@ -189,10 +191,13 @@ class SceneTreeEditor : public Control {
 	bool pending_selection_update = false;
 	Timer *update_node_tooltip_delay = nullptr;
 
-	bool visibility_drag_value = false;
-	Vector2 visibility_drag_start_pos;
-	ObjectID visibility_drag_start_node;
-	LocalVector<ObjectID> visibility_drag_nodes;
+	int toggle_drag_button = -1;
+	StringName toggle_drag_getter;
+	StringName toggle_drag_setter;
+	bool toggle_drag_value = false;
+	Vector2 toggle_drag_start_pos;
+	ObjectID toggle_drag_start_node;
+	LocalVector<ObjectID> toggle_drag_nodes;
 
 	static void _bind_methods();
 
@@ -209,7 +214,7 @@ class SceneTreeEditor : public Control {
 	void _update_node_tooltip(Node *p_node, TreeItem *p_item);
 	void _queue_update_node_tooltip(Node *p_node, TreeItem *p_item);
 	void _tree_scroll_to_item(ObjectID p_item_id, bool p_center_on_item);
-	void _reset_visibility_drag();
+	void _reset_toggle_drag();
 
 	void _selection_changed();
 	Node *get_scene_node() const;
