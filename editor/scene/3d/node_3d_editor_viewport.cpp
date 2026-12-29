@@ -1184,6 +1184,75 @@ void Node3DEditorViewport::_find_items_at_pos(const Point2 &p_pos, Vector<_RayRe
 	r_results.sort();
 }
 
+Node *Node3DEditorViewport::_get_selectable_node(Node *p_node) const {
+	Node *edited_scene = get_tree()->get_edited_scene_root();
+	if (!edited_scene) {
+		return nullptr;
+	}
+
+	Node *node = p_node;
+	while (node && node != edited_scene->get_parent()) {
+		if (node == edited_scene) {
+			return node;
+		}
+		Node *node_owner = node->get_owner();
+		if (node_owner == edited_scene || (node_owner != nullptr && edited_scene->is_editable_instance(node_owner))) {
+			return node;
+		}
+		node = node->get_parent();
+	}
+	return nullptr;
+}
+
+void Node3DEditorViewport::_find_select_candidates_at_pos(const Point2 &p_pos, bool p_include_locked, Vector<Node3D *> &r_candidates) {
+	Vector<_RayResult> hits;
+	_find_items_at_pos(p_pos, hits, p_include_locked);
+
+	Node *edited_scene = get_tree()->get_edited_scene_root();
+	if (!edited_scene) {
+		return;
+	}
+
+	HashSet<ObjectID> added;
+	auto add_candidate = [&](Node *p_node) {
+		Node3D *node3d = Object::cast_to<Node3D>(p_node);
+		if (!node3d) {
+			return;
+		}
+		if (!p_include_locked && _is_node_locked(node3d)) {
+			return;
+		}
+		ObjectID id = node3d->get_instance_id();
+		if (added.has(id)) {
+			return;
+		}
+		added.insert(id);
+		r_candidates.push_back(node3d);
+	};
+
+	for (const _RayResult &hit : hits) {
+		Node *raw = hit.item;
+		if (!raw) {
+			continue;
+		}
+
+		// Scene instance roots are selectable levels before their internal children.
+		Vector<Node *> instance_roots;
+		Node *ancestor = raw;
+		while (ancestor && ancestor != edited_scene && ancestor != edited_scene->get_parent()) {
+			if (ancestor->is_instance()) {
+				instance_roots.push_back(ancestor);
+			}
+			ancestor = ancestor->get_parent();
+		}
+		for (int i = instance_roots.size() - 1; i >= 0; i--) {
+			add_candidate(_get_selectable_node(instance_roots[i]));
+		}
+
+		add_candidate(_get_selectable_node(raw));
+	}
+}
+
 Vector3 Node3DEditorViewport::_get_screen_to_space(const Vector3 &p_vector3) {
 	Projection cm;
 	if (view_3d_controller->is_orthogonal()) {
@@ -2356,6 +2425,9 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 			case MouseButton::LEFT: {
 				if (b->is_pressed()) {
 					clicked_wants_append = b->is_shift_pressed();
+					pending_click_record = false;
+					pending_click_cycle = false;
+					pending_click_candidates.clear();
 
 					if (_edit.mode != TRANSFORM_NONE && (_edit.instant || collision_reposition)) {
 						commit_transform();
@@ -2482,7 +2554,63 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 
 					if (after != EditorPlugin::AFTER_GUI_INPUT_CUSTOM) {
 						// Single item selection.
-						clicked = _select_ray(b->get_position());
+						const bool can_cycle = !previewing && !b->is_shift_pressed() && !b->is_alt_pressed() && !b->is_command_or_control_pressed();
+						if (!can_cycle) {
+							// Preserve the legacy selection path for modifier-assisted clicks.
+							clicked = _select_ray(b->get_position());
+							click_cycle_index = -1;
+							click_cycle_selected = ObjectID();
+							click_cycle_candidates.clear();
+						} else {
+							Vector<Node3D *> candidates;
+							_find_select_candidates_at_pos(b->get_position(), false, candidates);
+
+							Vector<ObjectID> candidate_ids;
+							candidate_ids.resize(candidates.size());
+							for (int i = 0; i < candidates.size(); i++) {
+								candidate_ids.write[i] = candidates[i]->get_instance_id();
+							}
+
+							Node *single_selected = spatial_editor->get_single_selected_node();
+							const ObjectID selected_id = single_selected ? single_selected->get_instance_id() : ObjectID();
+							bool same_cycle_spot = click_cycle_position.distance_to(b->get_position()) <= 4.0f * EDSCALE &&
+									click_cycle_camera.is_equal_approx(_get_camera_transform()) &&
+									click_cycle_index >= 0 && click_cycle_index < click_cycle_candidates.size() &&
+									click_cycle_selected == selected_id && !candidate_ids.is_empty();
+							if (same_cycle_spot) {
+								if (candidate_ids.size() != click_cycle_candidates.size()) {
+									same_cycle_spot = false;
+								} else {
+									for (int i = 0; i < candidate_ids.size(); i++) {
+										if (candidate_ids[i] != click_cycle_candidates[i]) {
+											same_cycle_spot = false;
+											break;
+										}
+									}
+								}
+							}
+
+							pending_click_record = true;
+							pending_click_position = b->get_position();
+							pending_click_candidates = candidate_ids;
+
+							if (same_cycle_spot) {
+								pending_click_cycle = true;
+								pending_click_next_index = (click_cycle_index + 1) % click_cycle_candidates.size();
+								clicked = selected_id;
+							} else {
+								pending_click_cycle = false;
+								pending_click_next_index = 0;
+								if (!candidate_ids.is_empty()) {
+									clicked = candidate_ids[0];
+								}
+								if (clicked.is_null()) {
+									click_cycle_index = -1;
+									click_cycle_selected = ObjectID();
+									click_cycle_candidates.clear();
+								}
+							}
+						}
 
 						if (clicked.is_valid() && !editor_selection->is_selected(ObjectDB::get_instance<Node>(clicked))) {
 							if (!node_selected || (!b->is_alt_pressed() && !(spatial_editor->get_tool_mode() == Node3DEditor::TOOL_MODE_TRANSFORM && b->is_command_or_control_pressed()))) {
@@ -2610,13 +2738,67 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 					if (after != EditorPlugin::AFTER_GUI_INPUT_CUSTOM) {
 						selection_in_progress = false;
 
-						if (clicked.is_valid() && _edit.mode == TRANSFORM_NONE) {
+						const bool click_without_drag = !movement_threshold_passed && !view_3d_controller->cursor.region_select;
+						const bool record_click = pending_click_record && click_without_drag;
+						const ObjectID clicked_before = clicked;
+						bool cycle_handled = false;
+
+						if (pending_click_cycle && click_without_drag) {
+							if (_edit.mode != TRANSFORM_NONE) {
+								cancel_transform();
+								set_message("");
+							}
+
+							const int next_index = pending_click_next_index;
+							Node3D *next_node = (next_index >= 0 && next_index < pending_click_candidates.size()) ? ObjectDB::get_instance<Node3D>(pending_click_candidates[next_index]) : nullptr;
+							clicked = next_node ? next_node->get_instance_id() : ObjectID();
+							pending_click_cycle = false;
+							cycle_handled = true;
+
+							if (clicked.is_valid()) {
+								_select_clicked(false);
+								Node3D *selected_now = spatial_editor->get_single_selected_node();
+								click_cycle_position = pending_click_position;
+								click_cycle_camera = _get_camera_transform();
+								click_cycle_candidates = pending_click_candidates;
+								click_cycle_index = next_index;
+								click_cycle_selected = selected_now ? selected_now->get_instance_id() : ObjectID();
+							}
+						} else if (clicked.is_valid() && _edit.mode == TRANSFORM_NONE) {
 							_select_clicked(false);
 						} else if (view_3d_controller->cursor.region_select) {
 							_select_region();
 							surface->queue_redraw();
 						}
 
+						if (!cycle_handled) {
+							Node3D *selected_now = spatial_editor->get_single_selected_node();
+							int selected_index = -1;
+							if (record_click && clicked_before.is_valid() && selected_now) {
+								for (int i = 0; i < pending_click_candidates.size(); i++) {
+									if (pending_click_candidates[i] == selected_now->get_instance_id()) {
+										selected_index = i;
+										break;
+									}
+								}
+							}
+
+							if (selected_index >= 0) {
+								click_cycle_position = pending_click_position;
+								click_cycle_camera = _get_camera_transform();
+								click_cycle_candidates = pending_click_candidates;
+								click_cycle_index = selected_index;
+								click_cycle_selected = selected_now->get_instance_id();
+							} else {
+								click_cycle_index = -1;
+								click_cycle_selected = ObjectID();
+								click_cycle_candidates.clear();
+							}
+						}
+
+						pending_click_record = false;
+						pending_click_cycle = false;
+						pending_click_candidates.clear();
 						movement_threshold_passed = false;
 						view_3d_controller->cursor.region_select = false;
 					}
@@ -2745,6 +2927,10 @@ void Node3DEditorViewport::_sinput(const Ref<InputEvent> &p_event) {
 
 		} else if (m->get_button_mask().has_flag(MouseButtonMask::LEFT)) {
 			movement_threshold_passed = _edit.original_mouse_pos.distance_to(_edit.mouse_pos) > 8 * EDSCALE;
+			if (movement_threshold_passed) {
+				pending_click_cycle = false;
+				pending_click_record = false;
+			}
 
 			if ((selection_in_progress || clicked_wants_append || spatial_editor->get_tool_mode() == Node3DEditor::TOOL_MODE_SELECT) && movement_threshold_passed && clicked.is_valid() && !previewing) {
 				view_3d_controller->cursor.region_select = true;

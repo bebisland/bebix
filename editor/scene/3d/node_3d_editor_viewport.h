@@ -326,7 +326,9 @@ private:
 	bool _is_rotation_arc_visible() const;
 	void _select_clicked(bool p_allow_locked);
 	ObjectID _select_ray(const Point2 &p_pos) const;
+	Node *_get_selectable_node(Node *p_node) const;
 	void _find_items_at_pos(const Point2 &p_pos, Vector<_RayResult> &r_results, bool p_include_locked);
+	void _find_select_candidates_at_pos(const Point2 &p_pos, bool p_include_locked, Vector<Node3D *> &r_candidates);
 
 	float _min_screen_dist_to_aabb(const AABB &p_aabb, const Transform3D &p_transform, const Point2 &p_cursor) const;
 	bool _find_closest_vertex_on_node(const Point2 &p_screen_pos, Node3D *p_node, float &r_closest_screen_dist, Vector3 &r_vertex_world) const;
@@ -368,6 +370,18 @@ private:
 	bool clicked_wants_append = false;
 	bool selection_in_progress = false;
 	bool movement_threshold_passed = false;
+
+	// Click-to-cycle selection state (repeated clicks at the same screen position).
+	Point2 click_cycle_position = Point2(-1e20, -1e20);
+	Transform3D click_cycle_camera;
+	Vector<ObjectID> click_cycle_candidates;
+	int click_cycle_index = -1;
+	ObjectID click_cycle_selected;
+	bool pending_click_record = false;
+	bool pending_click_cycle = false;
+	Point2 pending_click_position;
+	Vector<ObjectID> pending_click_candidates;
+	int pending_click_next_index = 0;
 
 	PopupMenu *selection_menu = nullptr;
 

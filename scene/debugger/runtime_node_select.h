@@ -176,6 +176,13 @@ private:
 	};
 	HashMap<ObjectID, Ref<SelectionBox>> selected_3d_nodes;
 
+	// Click-to-cycle 3D selection state (repeated clicks at the same screen position).
+	Point2 click_cycle_position = Point2(-1e20, -1e20);
+	Transform3D click_cycle_camera;
+	Vector<ObjectID> click_cycle_candidates;
+	int click_cycle_index = -1;
+	ObjectID click_cycle_selected;
+
 	Color sbox_color;
 	Ref<ArrayMesh> sbox_mesh;
 	Ref<ArrayMesh> sbox_mesh_xray;
