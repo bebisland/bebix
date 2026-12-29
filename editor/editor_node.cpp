@@ -1711,7 +1711,12 @@ void EditorNode::_scan_external_changes() {
 	}
 
 	if (need_reload) {
+#ifndef BEBIX
 		callable_mp((Window *)disk_changed, &Window::popup_centered_ratio).call_deferred(0.3);
+#else
+		callable_mp(this, &EditorNode::_reload_modified_scenes).call_deferred();
+		callable_mp(this, &EditorNode::_reload_project_settings).call_deferred();
+#endif // BEBIX
 	}
 }
 

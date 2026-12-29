@@ -1599,9 +1599,13 @@ bool DocumentEditorContainer::_test_script_times_on_disk(Ref<Resource> p_for_scr
 	disk_changed_list->clear();
 	TreeItem *r = disk_changed_list->create_item();
 
+#ifndef BEBIX
 	bool need_ask = false;
 	bool need_reload = false;
 	bool use_autoreload = EDITOR_GET("text_editor/behavior/files/auto_reload_scripts_on_external_change");
+#else
+	bool need_reload = false;
+#endif // BEBIX
 
 	for (int i = 0; i < tab_container->get_tab_count(); i++) {
 		ScriptEditorBase *seb = Object::cast_to<ScriptEditorBase>(tab_container->get_tab_control(i));
@@ -1625,20 +1629,27 @@ bool DocumentEditorContainer::_test_script_times_on_disk(Ref<Resource> p_for_scr
 			TreeItem *ti = disk_changed_list->create_item(r);
 			ti->set_text(0, seb->edited_file_data.path.get_file());
 
+#ifndef BEBIX
 			if (!use_autoreload || seb->is_unsaved()) {
 				need_ask = true;
 			}
+#endif // BEBIX
 			need_reload = true;
 		}
 	}
 
 	if (need_reload) {
+#ifndef BEBIX
 		if (!need_ask) {
 			reload_scripts();
 			need_reload = false;
 		} else {
 			callable_mp((Window *)disk_changed, &Window::popup_centered_ratio).call_deferred(0.3);
 		}
+#else
+		reload_scripts();
+		need_reload = false;
+#endif // BEBIX
 	}
 
 	return need_reload;
