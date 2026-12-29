@@ -206,7 +206,7 @@ class SceneImportSettingsDialog : public ConfirmationDialog {
 	SceneImportSettingsData *scene_import_settings_data = nullptr;
 	Ref<ResourceImporterScene> _resource_importer_scene;
 
-	void _re_import();
+	void _re_import(bool p_async = false);
 
 	String base_path;
 

@@ -1297,7 +1297,7 @@ void SceneImportSettingsDialog::_viewport_input(const Ref<InputEvent> &p_input) 
 	}
 }
 
-void SceneImportSettingsDialog::_re_import() {
+void SceneImportSettingsDialog::_re_import(bool p_async) {
 	HashMap<StringName, Variant> main_settings;
 
 	main_settings = scene_import_settings_data->current;
@@ -1364,7 +1364,12 @@ void SceneImportSettingsDialog::_re_import() {
 	main_settings["_subresources"] = subresources;
 
 	_cleanup(); // Prevent skeletons and other pointers from pointing to dangling references.
-	EditorFileSystem::get_singleton()->reimport_file_with_custom_parameters(base_path, _resource_importer_scene->get_importer_name(), main_settings);
+	if (p_async) {
+		EditorFileSystem::get_singleton()->reimport_scene_async(base_path, _resource_importer_scene->get_importer_name(), main_settings);
+	} else {
+		// The extraction tools immediately reopen the freshly imported scene.
+		EditorFileSystem::get_singleton()->reimport_file_with_custom_parameters(base_path, _resource_importer_scene->get_importer_name(), main_settings);
+	}
 }
 
 void SceneImportSettingsDialog::_update_theme_item_cache() {
@@ -1377,7 +1382,7 @@ void SceneImportSettingsDialog::_update_theme_item_cache() {
 void SceneImportSettingsDialog::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_READY: {
-			connect(SceneStringName(confirmed), callable_mp(this, &SceneImportSettingsDialog::_re_import));
+			connect(SceneStringName(confirmed), callable_mp(this, &SceneImportSettingsDialog::_re_import).bind(true));
 		} break;
 
 		case NOTIFICATION_THEME_CHANGED: {

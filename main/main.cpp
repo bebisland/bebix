@@ -3189,6 +3189,28 @@ Error _parse_resource_dummy(void *p_data, VariantParser::Stream *p_stream, Ref<R
 	return OK;
 }
 
+static Ref<Image> startup_image;
+static Color startup_color;
+static RSE::SplashStretchMode startup_stretch;
+static bool startup_filter;
+static Size2i startup_size;
+
+void Main::update_boot_splash() {
+	if (startup_image.is_null()) {
+		return;
+	}
+	// Service native resize/configure events before the first SceneTree frame.
+	DisplayServer *display = DisplayServer::get_singleton();
+	display->process_events();
+	const Size2i size = display->window_get_size();
+	if (startup_image.is_valid() && size != startup_size) {
+		startup_size = size;
+		if (size.x > 0 && size.y > 0) {
+			RenderingServer::get_singleton()->set_boot_image_with_stretch(startup_image, startup_color, startup_stretch, startup_filter);
+		}
+	}
+}
+
 Error Main::setup2(bool p_show_boot_logo) {
 	GodotProfileZone("setup2");
 	OS::get_singleton()->benchmark_begin_measure("Startup", "Main::Setup2");
@@ -4094,7 +4116,9 @@ void Main::setup_boot_logo() {
 		boot_bg_color = GLOBAL_DEF_BASIC("application/boot_splash/bg_color", (editor || project_manager) ? boot_splash_editor_bg_color : boot_splash_bg_color);
 #endif
 		if (boot_logo.is_valid()) {
-			RenderingServer::get_singleton()->set_boot_image_with_stretch(boot_logo, boot_bg_color, boot_stretch_mode, boot_logo_filter);
+			startup_image = boot_logo;
+			startup_stretch = boot_stretch_mode;
+			startup_filter = boot_logo_filter;
 
 		} else {
 #ifndef NO_DEFAULT_BOOT_LOGO
@@ -4108,9 +4132,14 @@ void Main::setup_boot_logo() {
 			MAIN_PRINT("Main: ClearColor");
 			RenderingServer::get_singleton()->set_default_clear_color(boot_bg_color);
 			MAIN_PRINT("Main: Image");
-			RenderingServer::get_singleton()->set_boot_image_with_stretch(splash, boot_bg_color, RSE::SPLASH_STRETCH_MODE_DISABLED);
+			startup_image = splash;
+			startup_stretch = RSE::SPLASH_STRETCH_MODE_DISABLED;
+			startup_filter = true;
 #endif
 		}
+		startup_color = boot_bg_color;
+		startup_size = Size2i();
+		update_boot_splash();
 
 #if defined(TOOLS_ENABLED) && defined(MACOS_ENABLED)
 		if (DisplayServer::get_singleton()->has_feature(DisplayServerEnums::FEATURE_ICON) && OS::get_singleton()->get_bundle_icon_path().is_empty()) {
@@ -4642,6 +4671,7 @@ int Main::start() {
 				for (const KeyValue<StringName, ProjectSettings::AutoloadInfo> &E : autoloads) {
 					const ProjectSettings::AutoloadInfo &info = E.value;
 
+					update_boot_splash();
 					Node *n = nullptr;
 					if (ResourceLoader::get_resource_type(info.path) == "PackedScene") {
 						// Cache the scene reference before loading it (for cyclic references)
@@ -4733,7 +4763,9 @@ int Main::start() {
 				translation_server->get_editor_domain()->set_pseudolocalization_enabled(true);
 			}
 
+			update_boot_splash();
 			editor_node = memnew(EditorNode);
+			update_boot_splash();
 			sml->get_root()->add_child(editor_node);
 
 			if (!_export_preset.is_empty()) {
@@ -4885,7 +4917,18 @@ int Main::start() {
 
 			if (!game_path.is_empty()) {
 				Node *scene = nullptr;
-				Ref<PackedScene> scenedata = ResourceLoader::load(local_game_path);
+				update_boot_splash();
+				Ref<PackedScene> scenedata;
+				if (startup_image.is_valid() && WorkerThreadPool::get_singleton()->get_thread_count() > 0 && ResourceLoader::load_threaded_request(local_game_path) == OK) {
+					// Poll on the main thread so pending rendering commands can run.
+					while (ResourceLoader::load_threaded_get_status(local_game_path) == ResourceLoader::THREAD_LOAD_IN_PROGRESS) {
+						update_boot_splash();
+						OS::get_singleton()->delay_usec(1000);
+					}
+					scenedata = ResourceLoader::load_threaded_get(local_game_path);
+				} else {
+					scenedata = ResourceLoader::load(local_game_path);
+				}
 				if (scenedata.is_valid()) {
 					scene = scenedata->instantiate();
 				}
@@ -5003,8 +5046,10 @@ int Main::start() {
 	if (minimum_time_msec) {
 		uint64_t minimum_time = 1000 * minimum_time_msec;
 		uint64_t elapsed_time = OS::get_singleton()->get_ticks_usec();
-		if (elapsed_time < minimum_time) {
-			OS::get_singleton()->delay_usec(minimum_time - elapsed_time);
+		while (elapsed_time < minimum_time) {
+			update_boot_splash();
+			OS::get_singleton()->delay_usec(MIN(minimum_time - elapsed_time, uint64_t(16000)));
+			elapsed_time = OS::get_singleton()->get_ticks_usec();
 		}
 	}
 #endif
@@ -5045,6 +5090,7 @@ static uint64_t navigation_process_max = 0;
 // will terminate the program. In case of failure, the OS exit code needs
 // to be set explicitly here (defaults to EXIT_SUCCESS).
 bool Main::iteration() {
+	startup_image.unref();
 	GodotProfileZone("Main::iteration");
 	GodotProfileZoneGroupedFirst(_profile_zone, "prepare");
 	iterating++;
@@ -5349,6 +5395,7 @@ void Main::force_redraw() {
  */
 void Main::cleanup(bool p_force) {
 	Thread::make_main_thread();
+	startup_image.unref();
 
 	GodotProfileZone("cleanup");
 	OS::get_singleton()->benchmark_begin_measure("Shutdown", "Main::Cleanup");

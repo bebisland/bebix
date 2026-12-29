@@ -8933,7 +8933,9 @@ EditorNode::EditorNode() {
 	add_child(editor_export);
 
 	// Exporters might need the theme.
+	Main::update_boot_splash();
 	EditorThemeManager::initialize();
+	Main::update_boot_splash();
 	theme = EditorThemeManager::generate_theme();
 	DisplayServer::set_early_window_clear_color_override(true, theme->get_color(SNAME("background"), EditorStringName(Editor)));
 
@@ -9506,6 +9508,7 @@ EditorNode::EditorNode() {
 	memnew(SceneTreeDock(scene_root, editor_selection, editor_data));
 	editor_dock_manager->add_dock(SceneTreeDock::get_singleton());
 
+	Main::update_boot_splash();
 	memnew(ImportDock);
 	editor_dock_manager->add_dock(ImportDock::get_singleton());
 
@@ -9689,6 +9692,7 @@ EditorNode::EditorNode() {
 
 	gui_base->add_child(project_data_missing);
 
+	Main::update_boot_splash();
 	add_editor_plugin(memnew(CanvasItemEditorPlugin));
 	add_editor_plugin(memnew(Node3DEditorPlugin));
 	add_editor_plugin(memnew(ScriptEditorPlugin));
@@ -9719,6 +9723,7 @@ EditorNode::EditorNode() {
 	add_editor_plugin(memnew(AudioBusesEditorPlugin(audio_bus_editor)));
 
 	for (int i = 0; i < EditorPlugins::get_plugin_count(); i++) {
+		Main::update_boot_splash();
 		add_editor_plugin(EditorPlugins::create(i));
 	}
 
@@ -9729,6 +9734,7 @@ EditorNode::EditorNode() {
 	GDExtensionEditorPlugins::editor_node_remove_plugin = &EditorNode::remove_extension_editor_plugin;
 
 	for (int i = 0; i < plugin_init_callback_count; i++) {
+		Main::update_boot_splash();
 		plugin_init_callbacks[i]();
 	}
 

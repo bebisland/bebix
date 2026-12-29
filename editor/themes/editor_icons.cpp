@@ -34,6 +34,7 @@
 #include "editor/themes/editor_color_map.h"
 #include "editor/themes/editor_icons.gen.h"
 #include "editor/themes/editor_scale.h"
+#include "main/main.h"
 #include "scene/resources/dpi_texture.h"
 
 #include "modules/svg/image_loader_svg.h"
@@ -158,6 +159,9 @@ void editor_register_icons(const Ref<Theme> &p_theme, bool p_dark_theme, float p
 	}
 
 	for (int i = 0; i < editor_icons_count; i++) {
+		if (i % 64 == 0) {
+			Main::update_boot_splash();
+		}
 		const float scale = thumbnails.has(i) ? thumbnail_scale : get_gizmo_handle_scale(editor_icons_names[i], p_gizmo_handle_scale);
 		register_icon(i, scale);
 	}

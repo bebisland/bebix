@@ -77,6 +77,7 @@ public:
 	static void test_cleanup();
 	static int start();
 
+	static void update_boot_splash();
 	static bool iteration();
 	static void force_redraw();
 

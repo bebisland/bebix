@@ -3354,9 +3354,32 @@ void EditorFileSystem::_queue_reimports(const Vector<String> &p_files) {
 	}
 }
 
+void EditorFileSystem::reimport_scene_async(const String &p_file, const String &p_importer, const HashMap<StringName, Variant> &p_options) {
+	SceneReimport &settings = pending_scene_reimports[p_file];
+	settings.importer = p_importer;
+	settings.options = p_options;
+	_queue_reimports({ p_file });
+}
+
 void EditorFileSystem::_flush_pending_reimports() {
 	if (importing || is_scanning() || thread.is_started()) {
 		get_tree()->connect(SNAME("process_frame"), callable_mp(this, &EditorFileSystem::_flush_pending_reimports), CONNECT_ONE_SHOT);
+		return;
+	}
+	// Dispatch advanced settings separately so a group import cannot bypass them.
+	if (!pending_scene_reimports.is_empty()) {
+		const String path = pending_scene_reimports.begin()->key;
+		const SceneReimport settings = pending_scene_reimports[path];
+		pending_scene_reimports.erase(path);
+		pending_reimports.erase(path);
+		if (!pending_reimports.is_empty()) {
+			get_tree()->connect(SNAME("process_frame"), callable_mp(this, &EditorFileSystem::_flush_pending_reimports), CONNECT_ONE_SHOT);
+		}
+		EditorFileSystemDirectory *dir = nullptr;
+		int index = -1;
+		if (_find_file(path, &dir, index) && FileAccess::exists(path)) {
+			_dispatch_reimports({ path }, &settings);
+		}
 		return;
 	}
 	Vector<String> files;
@@ -3377,6 +3400,7 @@ void EditorFileSystem::_flush_pending_reimports() {
 // A batch owns all data used by the workers. Filesystem entries, resource reloads
 // and scene construction are only accessed on the main thread between batches.
 struct EditorFileSystem::BackgroundImport {
+	SceneReimport scene_settings;
 	Vector<ImportFile> files;
 	int next = 0;
 	LocalVector<ImportJob *> jobs;
@@ -3427,9 +3451,17 @@ void EditorFileSystem::reimport_files_async(const Vector<String> &p_files) {
 		_queue_reimports(p_files);
 		return;
 	}
+	_dispatch_reimports(p_files, nullptr);
+}
+
+void EditorFileSystem::_dispatch_reimports(const Vector<String> &p_files, const SceneReimport *p_settings) {
 	// Startup and command-line exports require the results immediately.
 	if (first_scan || !EditorNode::get_singleton()->is_editor_ready() || EditorNode::is_cmdline_mode() ||
 			!use_threads || !bool(GLOBAL_GET("editor/import/use_multiple_threads")) || WorkerThreadPool::get_singleton()->get_thread_count() == 0) {
+		if (p_settings) {
+			reimport_file_with_custom_parameters(p_files[0], p_settings->importer, p_settings->options);
+			return;
+		}
 		reimport_files(p_files);
 		return;
 	}
@@ -3442,7 +3474,7 @@ void EditorFileSystem::reimport_files_async(const Vector<String> &p_files) {
 			continue;
 		}
 		seen.insert(path);
-		if (group_file_cache.has(path) || !ResourceFormatImporter::get_singleton()->get_import_group_file(path).is_empty()) {
+		if (!p_settings && (group_file_cache.has(path) || !ResourceFormatImporter::get_singleton()->get_import_group_file(path).is_empty())) {
 			// Group importers need the entire group and its generated files together.
 			reimport_files(p_files);
 			return;
@@ -3455,6 +3487,11 @@ void EditorFileSystem::reimport_files_async(const Vector<String> &p_files) {
 	files.sort();
 	importing = true;
 	background_import = memnew(BackgroundImport);
+	if (p_settings) {
+		background_import->scene_settings = *p_settings;
+		files.write[0].importer = p_settings->importer;
+		files.write[0].threaded = false;
+	}
 	background_import->files = files;
 	background_import->progress = memnew(EditorProgressBG("background_import", TTR("Importing Assets"), files.size()));
 	background_import->progress->step(0);
@@ -3471,7 +3508,10 @@ void EditorFileSystem::_commit_background_batch() {
 		if (!_find_file(job->path, &dir, index) || !FileAccess::exists(job->path)) {
 			scan_changes_pending = true;
 		} else if (FileAccess::get_modified_time(job->path) != job->modified_time || job->read_settings_md5() != job->settings_md5 || pending_reimports.has(job->path)) {
-			// A newer source or an edited preset supersedes this conversion.
+			// Keep unapplied advanced settings across a source-only change.
+			if (!batch.scene_settings.importer.is_empty() && !pending_scene_reimports.has(job->path) && job->read_settings_md5() == job->settings_md5) {
+				pending_scene_reimports[job->path] = batch.scene_settings;
+			}
 			_queue_reimports({ job->path });
 		} else {
 			reloads.push_back(job->path);
@@ -3514,7 +3554,7 @@ void EditorFileSystem::_start_background_batch() {
 		job->path = file.path;
 		job->modified_time = FileAccess::get_modified_time(file.path);
 		job->settings_md5 = job->read_settings_md5();
-		if (_prepare_import(*job, {}, String(), nullptr) != OK || job->importer.is_null()) {
+		if (_prepare_import(*job, batch.scene_settings.options, batch.scene_settings.importer, nullptr) != OK || job->importer.is_null()) {
 			memdelete(job);
 			continue;
 		}

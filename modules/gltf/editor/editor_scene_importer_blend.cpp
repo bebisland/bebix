@@ -37,6 +37,7 @@
 #include "core/config/project_settings.h"
 #include "core/io/resource_importer.h"
 #include "core/object/callable_mp.h"
+#include "core/object/worker_thread_pool.h"
 #include "core/os/os.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
@@ -350,7 +351,33 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 		sink = p_options["_blender_intermediate"];
 	} else {
 		HashMap<StringName, Variant> options(p_options);
-		const Error conversion_error = create_preparation()->run(p_path, options);
+		Ref<Preparation> preparation = create_preparation();
+		Error conversion_error = FAILED;
+		WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
+		if (Thread::is_main_thread() && EditorNode::get_singleton() && !EditorNode::is_cmdline_mode() &&
+				!MessageQueue::get_singleton()->is_flushing() && pool->get_thread_count() > 0 && bool(GLOBAL_GET("editor/import/use_multiple_threads"))) {
+			// Preview and initial scan need the result before returning. Keep their
+			// modal progress responsive while Blender runs outside the UI thread.
+			struct ConversionTask {
+				Ref<Preparation> preparation;
+				const String &path;
+				HashMap<StringName, Variant> &options;
+				Error &result;
+			} task{ preparation, p_path, options, conversion_error };
+			EditorProgress progress("blender_conversion", TTR("Converting Blender Scene"), 0);
+			const String filename = p_path.get_file();
+			const WorkerThreadPool::TaskID id = pool->add_native_task([](void *p_data) {
+				ConversionTask &work = *static_cast<ConversionTask *>(p_data);
+				work.result = work.preparation->run(work.path, work.options);
+			}, &task, true, "Blender conversion");
+			while (!pool->is_task_completed(id)) {
+				progress.step(filename, 0);
+				OS::get_singleton()->delay_usec(16000);
+			}
+			pool->wait_for_task_completion(id);
+		} else {
+			conversion_error = preparation->run(p_path, options);
+		}
 		if (conversion_error != OK) {
 			if (r_err) {
 				*r_err = conversion_error;

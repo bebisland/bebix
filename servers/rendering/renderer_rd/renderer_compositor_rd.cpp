@@ -223,6 +223,9 @@ void RendererCompositorRD::set_boot_image_with_stretch(const Ref<Image> &p_image
 		return;
 	}
 
+	const Size2 window_size(RD::get_singleton()->screen_get_width(), RD::get_singleton()->screen_get_height());
+	ERR_FAIL_COND(window_size.x <= 0 || window_size.y <= 0);
+
 	BlitPipelines blit_pipelines = _get_blit_pipelines_for_format(RD::get_singleton()->screen_get_framebuffer_format(DisplayServerEnums::MAIN_WINDOW_ID));
 
 	RID texture = texture_storage->texture_allocate();
@@ -246,8 +249,6 @@ void RendererCompositorRD::set_boot_image_with_stretch(const Ref<Image> &p_image
 		uniforms.push_back(u);
 		uset = RD::get_singleton()->uniform_set_create(uniforms, blit.shader.version_get_shader(blit.shader_version, BLIT_MODE_NORMAL), 0);
 	}
-
-	Size2 window_size = DisplayServer::get_singleton()->window_get_size();
 
 	Rect2 screenrect = RenderingServerTypes::get_splash_stretched_screen_rect(p_image->get_size(), window_size, p_stretch_mode);
 	screenrect.position /= window_size;

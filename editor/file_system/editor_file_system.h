@@ -186,8 +186,14 @@ class EditorFileSystem : public Node {
 	bool scanning = false;
 	bool importing = false;
 	HashSet<String> pending_reimports;
+	struct SceneReimport {
+		String importer;
+		HashMap<StringName, Variant> options;
+	};
+	HashMap<String, SceneReimport> pending_scene_reimports;
 	void _queue_reimports(const Vector<String> &p_files);
 	void _flush_pending_reimports();
+	void _dispatch_reimports(const Vector<String> &p_files, const SceneReimport *p_settings);
 	bool first_scan = true;
 	bool scan_changes_pending = false;
 	bool full_scan_pending = false;
@@ -418,6 +424,7 @@ public:
 	ResourceUID::ID get_file_uid(const String &p_path) const;
 
 	void reimport_files(const Vector<String> &p_files);
+	void reimport_scene_async(const String &p_file, const String &p_importer, const HashMap<StringName, Variant> &p_options);
 	void reimport_files_async(const Vector<String> &p_files);
 	Error reimport_append(const String &p_file, const HashMap<StringName, Variant> &p_custom_options, const String &p_custom_importer, Variant p_generator_parameters);
 

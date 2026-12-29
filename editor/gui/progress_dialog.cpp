@@ -50,8 +50,12 @@ void BackgroundProgress::_add_task(const String &p_task, const String &p_label, 
 	t.hb->add_child(l);
 	t.progress = memnew(ProgressBar);
 	t.progress->set_theme_type_variation("PopupProgressBar");
-	t.progress->set_max(p_steps);
-	t.progress->set_value(p_steps);
+	if (p_steps > 0) {
+		t.progress->set_max(p_steps);
+		t.progress->set_value(p_steps);
+	} else {
+		t.progress->set_indeterminate(true);
+	}
 	Control *ec = memnew(Control);
 	ec->set_h_size_flags(SIZE_EXPAND_FILL);
 	ec->set_v_size_flags(SIZE_EXPAND_FILL);
@@ -215,8 +219,12 @@ void ProgressDialog::add_task(const String &p_task, const String &p_label, int p
 	t.vb->add_margin_child(p_label, vb2);
 	t.progress = memnew(ProgressBar);
 	t.progress->set_theme_type_variation("PopupProgressBar");
-	t.progress->set_max(p_steps);
-	t.progress->set_value(p_steps);
+	if (p_steps > 0) {
+		t.progress->set_max(p_steps);
+		t.progress->set_value(p_steps);
+	} else {
+		t.progress->set_indeterminate(true);
+	}
 	vb2->add_child(t.progress);
 	t.state = memnew(Label);
 	t.state->set_clip_text(true);
