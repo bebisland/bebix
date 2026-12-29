@@ -37,6 +37,7 @@
 #include "core/debugger/engine_debugger.h"
 #include "core/input/input.h"
 #include "core/input/input_event.h"
+#include "core/math/geometry_2d.h"
 #include "core/math/geometry_3d.h"
 #include "core/object/callable_mp.h"
 #include "scene/2d/camera_2d.h"
@@ -106,6 +107,10 @@ void RuntimeNodeSelect::_setup(const Dictionary &p_settings) {
 	accent_color = p_settings.get("accent_color", Color());
 	axis_x_color = p_settings.get("axis_x_color", Color());
 	axis_y_color = p_settings.get("axis_y_color", Color());
+#ifndef _3D_DISABLED
+	axis_z_color = p_settings.get("axis_z_color", Color(0.16, 0.55, 0.96));
+	root->connect(SceneStringName(focus_exited), callable_mp(this, &RuntimeNodeSelect::_finish_transform).bind(true));
+#endif
 
 	real_t handle_scale = p_settings.get("interface/touchscreen/scale_gizmo_handles", 1);
 	if (handle_scale * scale != 1) {
@@ -328,8 +333,12 @@ void RuntimeNodeSelect::_setup(const Dictionary &p_settings) {
 }
 
 void RuntimeNodeSelect::_set_node_type(NodeType p_type) {
+#if defined(TOOLS_ENABLED) && !defined(_3D_DISABLED)
+	_finish_transform(true);
+#endif
 	node_select_type = p_type;
 	_update_input_state();
+	_queue_selection_update();
 }
 
 void RuntimeNodeSelect::_set_camera_override_enabled(bool p_enabled) {
@@ -380,7 +389,12 @@ void RuntimeNodeSelect::_set_ci_local_space(bool p_enabled) {
 #endif
 
 void RuntimeNodeSelect::_set_n3d_tool(SelectMode p_tool) {
+	ERR_FAIL_INDEX(p_tool, SELECT_MODE_MAX);
+#if defined(TOOLS_ENABLED) && !defined(_3D_DISABLED)
+	_finish_transform(true);
+#endif
 	node_select_mode = p_tool;
+	_queue_selection_update();
 }
 
 Variant RuntimeNodeSelect::_find_ci_start_callback() const {
@@ -450,10 +464,16 @@ void RuntimeNodeSelect::_root_window_input(const Ref<InputEvent> &p_event) {
 
 	_update_cursor_shape();
 
+#if defined(TOOLS_ENABLED) && !defined(_3D_DISABLED)
+	if (node_select_type == NODE_TYPE_3D && selection_visible && _transform_input(p_event)) {
+		return;
+	}
+#endif
+
 	Ref<InputEventMouseButton> b = p_event;
 
 	if (b.is_valid() && b->is_pressed()) {
-		list_shortcut_pressed = node_select_mode == SELECT_MODE_SINGLE && b->get_button_index() == MouseButton::RIGHT && b->is_alt_pressed();
+		list_shortcut_pressed = node_select_mode != SELECT_MODE_LIST && b->get_button_index() == MouseButton::RIGHT && b->is_alt_pressed();
 	}
 
 	if (camera_override) {
@@ -658,7 +678,7 @@ void RuntimeNodeSelect::_physics_frame() {
 		_find_3d_items_at_pos(selection_position, items);
 	}
 
-	if ((prefer_group_selection || avoid_locked_nodes) && !list_shortcut_pressed && node_select_mode == SELECT_MODE_SINGLE) {
+	if ((prefer_group_selection || avoid_locked_nodes) && !list_shortcut_pressed && node_select_mode != SELECT_MODE_LIST) {
 		for (int i = 0; i < items.size(); i++) {
 			Node *node = items[i].item;
 			Node *final_node = node;
@@ -765,7 +785,7 @@ void RuntimeNodeSelect::_physics_frame() {
 		return;
 	}
 
-	if (items.size() == 1 || (!list_shortcut_pressed && node_select_mode == SELECT_MODE_SINGLE)) {
+	if (items.size() == 1 || (!list_shortcut_pressed && node_select_mode != SELECT_MODE_LIST)) {
 		selection_position = Point2(Math::INF, Math::INF);
 
 		Vector<Node *> node;
@@ -1320,6 +1340,11 @@ void RuntimeNodeSelect::_update_selection() {
 		RS::get_singleton()->instance_set_transform(sb->instance_xray, t);
 		RS::get_singleton()->instance_set_transform(sb->instance_xray_ofs, t_offset);
 	}
+#ifdef TOOLS_ENABLED
+	if (node_select_type == NODE_TYPE_3D && selection_visible) {
+		_transform_gizmo(Vector2(), true);
+	}
+#endif
 #endif // _3D_DISABLED
 
 	// Update the editor if the selection lost nodes.
@@ -1350,6 +1375,9 @@ void RuntimeNodeSelect::_update_selection() {
 }
 
 void RuntimeNodeSelect::_clear_selection(bool p_send_msg) {
+#if defined(TOOLS_ENABLED) && !defined(_3D_DISABLED)
+	_finish_transform(true);
+#endif
 	selected_ci_nodes.clear();
 	if (draw_canvas.is_valid()) {
 		RS::get_singleton()->canvas_item_clear(srect_ci);
@@ -1466,6 +1494,9 @@ void RuntimeNodeSelect::_close_selection_list() {
 }
 
 void RuntimeNodeSelect::_set_selection_visible(bool p_visible) {
+#if defined(TOOLS_ENABLED) && !defined(_3D_DISABLED)
+	_finish_transform(true);
+#endif
 	selection_visible = p_visible;
 
 	if (has_selection) {
@@ -1844,6 +1875,263 @@ void RuntimeNodeSelect::_commit_canvas_state_requested(const Array &p_selection,
 #endif // TOOLS_ENABLED
 
 #ifndef _3D_DISABLED
+#ifdef TOOLS_ENABLED
+// Draw and pick the same projected handles. Mouse positions are in viewport
+// coordinates, while the overlay canvas also needs the embedding offset.
+bool RuntimeNodeSelect::_transform_gizmo(const Vector2 &p_mouse, bool p_draw) {
+	if (node_select_mode == SELECT_MODE_LIST || selected_3d_nodes.is_empty()) {
+		return false;
+	}
+	Window *root = SceneTree::get_singleton()->get_root();
+	Camera3D *camera = root->get_camera_3d();
+	if (!camera || !camera->is_inside_tree()) {
+		return false;
+	}
+
+	LocalVector<Node3D *> nodes;
+	Vector3 pivot;
+	for (const KeyValue<ObjectID, Ref<SelectionBox>> &entry : selected_3d_nodes) {
+		Node3D *node = ObjectDB::get_instance<Node3D>(entry.key);
+		if (!node || !node->is_inside_tree() || node->get_viewport() != root || CanvasItemManipulator::is_node_locked(node)) {
+			continue;
+		}
+		// A selected child already inherits its parent's transform.
+		Node3D *parent = node->get_parent_node_3d();
+		while (parent && (!selected_3d_nodes.has(parent->get_instance_id()) || CanvasItemManipulator::is_node_locked(parent))) {
+			parent = parent->get_parent_node_3d();
+		}
+		if (!parent) {
+			nodes.push_back(node);
+			pivot += node->get_global_position();
+		}
+	}
+	if (nodes.is_empty()) {
+		return false;
+	}
+	pivot /= nodes.size();
+	const Transform3D view = camera->get_camera_transform();
+	const real_t depth = (view.origin - pivot).dot(view.basis.get_column(2));
+	if (depth <= camera->get_near() || depth >= camera->get_far()) {
+		return false;
+	}
+
+	const Vector2 center = camera->unproject_position(pivot);
+	const real_t radius = 84 * scale;
+	const real_t length = camera->project_position(center + Vector2(radius, 0), depth).distance_to(camera->project_position(center, depth));
+	if (!center.is_finite() || length <= 0 || !Math::is_finite(length)) {
+		return false;
+	}
+
+	// Project directions at the pivot depth so the handles keep a constant
+	// screen size and never cross the camera's near plane.
+	const Vector3 ray = camera->project_ray_normal(center);
+	const Vector3 normal = view.basis.get_column(2);
+	if (Math::is_zero_approx(ray.dot(normal))) {
+		return false;
+	}
+	const bool scaling = node_select_mode == SELECT_MODE_SCALE;
+	Vector2 axes[3];
+	Vector3 directions[3];
+	for (int i = 0; i < 3; i++) {
+		directions[i] = scaling && nodes.size() == 1 ? nodes[0]->get_global_basis().get_column(i).normalized() : Basis().get_column(i);
+		const Vector3 tangent = directions[i] - ray * (directions[i].dot(normal) / ray.dot(normal));
+		axes[i] = camera->unproject_position(pivot + tangent * length) - center;
+	}
+
+	if (p_draw) {
+		RS::get_singleton()->canvas_item_add_set_transform(srect_ci, root->get_popup_base_transform().affine_inverse());
+	}
+	const Color colors[] = { axis_x_color, axis_y_color, axis_z_color };
+	const Color highlight(1, 0.85, 0.25);
+	SelectMode picked = SELECT_MODE_SINGLE;
+	int axis = -1;
+	Vector2 screen_axis;
+	real_t best = 7 * scale;
+
+	if (node_select_mode == SELECT_MODE_ROTATE || node_select_mode == SELECT_MODE_SINGLE) {
+		const real_t ring_size = node_select_mode == SELECT_MODE_SINGLE ? 0.68 : 1.0;
+		constexpr int segments = 64;
+		for (int i = 0; i < 3; i++) {
+			const Vector2 u = axes[(i + 1) % 3] * ring_size;
+			const Vector2 v = axes[(i + 2) % 3] * ring_size;
+			Vector<Vector2> points;
+			points.resize(segments + 1);
+			for (int j = 0; j <= segments; j++) {
+				const real_t angle = Math::TAU * j / segments;
+				points.write[j] = center + u * Math::cos(angle) + v * Math::sin(angle);
+				if (!p_draw && j > 0) {
+					const real_t distance = p_mouse.distance_to(Geometry2D::get_closest_point_to_segment(p_mouse, points[j - 1], points[j]));
+					if (distance < best) {
+						best = distance;
+						picked = SELECT_MODE_ROTATE;
+						axis = i;
+						screen_axis = (points[j] - points[j - 1]) * (segments / Math::TAU);
+					}
+				}
+			}
+			if (p_draw) {
+				const Color color = transform_drag.tool == SELECT_MODE_ROTATE && transform_drag.axis == i ? highlight : colors[i];
+				RS::get_singleton()->canvas_item_add_polyline(srect_ci, points, { color }, 2 * scale, true);
+			}
+		}
+	}
+
+	if (node_select_mode != SELECT_MODE_ROTATE) {
+		const SelectMode tool = scaling ? SELECT_MODE_SCALE : SELECT_MODE_MOVE;
+		for (int i = 0; i < 3; i++) {
+			if (axes[i].length() < 16 * scale) {
+				continue;
+			}
+			const Vector2 tip = center + axes[i];
+			const Vector2 dir = axes[i].normalized() * scale;
+			if (p_draw) {
+				const Color color = transform_drag.tool == tool && transform_drag.axis == i ? highlight : colors[i];
+				RS::get_singleton()->canvas_item_add_line(srect_ci, center, tip, color, 2 * scale, true);
+				if (scaling) {
+					RS::get_singleton()->canvas_item_add_rect(srect_ci, Rect2(tip - Vector2(5, 5) * scale, Vector2(10, 10) * scale), color);
+				} else {
+					const Vector2 base = tip - dir * 13;
+					const Vector2 side = dir.orthogonal() * 5;
+					RS::get_singleton()->canvas_item_add_polygon(srect_ci, { tip, base + side, base - side }, { color });
+				}
+			} else {
+				const real_t distance = p_mouse.distance_to(Geometry2D::get_closest_point_to_segment(p_mouse, center, tip));
+				if (distance < best) {
+					best = distance;
+					picked = tool;
+					axis = i;
+					screen_axis = axes[i];
+				}
+			}
+		}
+		if (p_draw) {
+			RS::get_singleton()->canvas_item_add_circle(srect_ci, center, 6 * scale, transform_drag.tool == tool && transform_drag.axis == -1 ? highlight : Color(1, 1, 1), true);
+		} else if (p_mouse.distance_to(center) <= 9 * scale) {
+			picked = tool;
+			axis = -1;
+		}
+	}
+
+	if (p_draw || picked == SELECT_MODE_SINGLE) {
+		return false;
+	}
+	transform_drag.tool = picked;
+	transform_drag.axis = axis;
+	transform_drag.direction = axis == -1 ? Vector3() : directions[axis];
+	transform_drag.screen_axis = screen_axis;
+	transform_drag.start = p_mouse;
+	transform_drag.pivot = pivot;
+	transform_drag.depth = depth;
+	transform_drag.length = length;
+	for (Node3D *node : nodes) {
+		transform_drag.originals[node->get_instance_id()] = node->get_global_transform();
+	}
+	_queue_selection_update();
+	return true;
+}
+
+bool RuntimeNodeSelect::_transform_input(const Ref<InputEvent> &p_event) {
+	const Ref<InputEventMouseButton> button = p_event;
+	Window *root = SceneTree::get_singleton()->get_root();
+	if (transform_drag.originals.is_empty()) {
+		if (button.is_null() || !button->is_pressed() || button->get_button_index() != MouseButton::LEFT || button->is_alt_pressed() ||
+				selection_drag_state != SELECTION_DRAG_NONE || view_3d_controller->is_freelook_enabled()) {
+			return false;
+		}
+		return _transform_gizmo(root->get_screen_transform().affine_inverse().xform(button->get_position()), false);
+	}
+
+	const Ref<InputEventKey> key = p_event;
+	Camera3D *camera = root->get_camera_3d();
+	if (!camera || (key.is_valid() && key->is_pressed() && key->get_keycode() == Key::ESCAPE) ||
+			(button.is_valid() && button->is_pressed() && button->get_button_index() == MouseButton::RIGHT)) {
+		_finish_transform(true);
+		return true;
+	}
+	if (button.is_valid() && !button->is_pressed() && button->get_button_index() == MouseButton::LEFT) {
+		_finish_transform(false);
+		return true;
+	}
+	const Ref<InputEventMouseMotion> motion = p_event;
+	if (motion.is_null()) {
+		return true;
+	}
+
+	const TransformDrag &drag = transform_drag;
+	const Vector2 mouse = root->get_screen_transform().affine_inverse().xform(motion->get_position());
+	const Vector2 delta = mouse - drag.start;
+	const real_t amount = drag.screen_axis.is_zero_approx() ? 0 : delta.dot(drag.screen_axis) / drag.screen_axis.length_squared();
+	Vector3 offset;
+	Basis change;
+	if (drag.tool == SELECT_MODE_MOVE) {
+		offset = drag.axis == -1 ? camera->project_position(mouse, drag.depth) - camera->project_position(drag.start, drag.depth) : drag.direction * (amount * drag.length);
+	} else if (drag.tool == SELECT_MODE_ROTATE) {
+		// Edge-on rings have no stable ray-plane intersection. In that case
+		// use the projected tangent at the point grabbed instead.
+		real_t angle = amount;
+		const Plane plane(drag.direction, drag.pivot);
+		Vector3 from, to;
+		if (Math::abs(drag.direction.dot(camera->project_ray_normal(drag.start))) > 0.08 &&
+				plane.intersects_ray(camera->project_ray_origin(drag.start), camera->project_ray_normal(drag.start), &from) &&
+				plane.intersects_ray(camera->project_ray_origin(mouse), camera->project_ray_normal(mouse), &to) &&
+				!from.is_equal_approx(drag.pivot) && !to.is_equal_approx(drag.pivot)) {
+			angle = (from - drag.pivot).signed_angle_to(to - drag.pivot, drag.direction);
+		}
+		change = Basis(drag.direction, angle);
+	} else {
+		const real_t factor = MAX(0.001, 1.0 + (drag.axis == -1 ? (delta.x - delta.y) / (84 * scale) : amount));
+		Vector3 factors(factor, factor, factor);
+		if (drag.axis != -1) {
+			factors = Vector3(1, 1, 1);
+			factors[drag.axis] = factor;
+		}
+		change = Basis::from_scale(factors);
+	}
+
+	for (const KeyValue<ObjectID, Transform3D> &entry : drag.originals) {
+		Node3D *node = ObjectDB::get_instance<Node3D>(entry.key);
+		if (node && node->is_inside_tree()) {
+			Transform3D result = entry.value;
+			if (drag.tool == SELECT_MODE_SCALE && drag.originals.size() == 1) {
+				result.basis = result.basis * change;
+			} else {
+				result.origin = drag.pivot + change.xform(result.origin - drag.pivot) + offset;
+				result.basis = change * result.basis;
+			}
+			node->set_global_transform(result);
+		}
+	}
+	_queue_selection_update();
+	return true;
+}
+
+void RuntimeNodeSelect::_finish_transform(bool p_cancel) {
+	if (transform_drag.originals.is_empty()) {
+		return;
+	}
+	Dictionary states;
+	for (const KeyValue<ObjectID, Transform3D> &entry : transform_drag.originals) {
+		Node3D *node = ObjectDB::get_instance<Node3D>(entry.key);
+		if (!node || !node->is_inside_tree()) {
+			continue;
+		}
+		if (p_cancel) {
+			node->set_global_transform(entry.value);
+		} else if (!node->get_global_transform().is_equal_approx(entry.value)) {
+			Dictionary state;
+			state["undo"] = entry.value;
+			state["redo"] = node->get_global_transform();
+			states[entry.key] = state;
+		}
+	}
+	transform_drag = TransformDrag();
+	if (!states.is_empty()) {
+		EngineDebugger::get_singleton()->send_message("remote_undo_redo_action", { RTR("Transform 3D Nodes"), states });
+	}
+	_queue_selection_update();
+}
+#endif // TOOLS_ENABLED
+
 void RuntimeNodeSelect::_fov_scaled() {
 	SceneTree::get_singleton()->get_root()->get_override_camera_3d()->set_perspective(camera_fov * view_3d_controller->cursor.fov_scale, camera_znear, camera_zfar);
 }

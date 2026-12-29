@@ -62,6 +62,9 @@ public:
 	enum SelectMode {
 		SELECT_MODE_SINGLE,
 		SELECT_MODE_LIST,
+		SELECT_MODE_MOVE,
+		SELECT_MODE_ROTATE,
+		SELECT_MODE_SCALE,
 		SELECT_MODE_MAX,
 	};
 
@@ -132,6 +135,25 @@ private:
 
 #ifndef _3D_DISABLED
 	Ref<View3DController> view_3d_controller;
+
+#ifdef TOOLS_ENABLED
+	Color axis_z_color;
+	struct TransformDrag {
+		SelectMode tool = SELECT_MODE_SINGLE;
+		int axis = -1;
+		Vector3 pivot;
+		Vector3 direction;
+		Vector2 start;
+		Vector2 screen_axis;
+		real_t depth = 0;
+		real_t length = 0;
+		HashMap<ObjectID, Transform3D> originals;
+	} transform_drag;
+
+	bool _transform_gizmo(const Vector2 &p_mouse, bool p_draw);
+	bool _transform_input(const Ref<InputEvent> &p_event);
+	void _finish_transform(bool p_cancel);
+#endif
 
 	real_t camera_fov = 0;
 	real_t camera_znear = 0;

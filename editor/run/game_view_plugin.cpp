@@ -87,6 +87,7 @@ void GameViewDebugger::_session_started(Ref<EditorDebuggerSession> p_session) {
 		settings["interface/touchscreen/scale_gizmo_handles"] = EDITOR_GET("interface/touchscreen/scale_gizmo_handles");
 		settings["accent_color"] = EditorNode::get_singleton()->get_editor_theme()->get_color(SNAME("accent_color"), EditorStringName(Editor));
 		settings["axis_x_color"] = EditorNode::get_singleton()->get_editor_theme()->get_color(SNAME("axis_x_color"), EditorStringName(Editor));
+		settings["axis_z_color"] = EditorNode::get_singleton()->get_editor_theme()->get_color(SNAME("axis_z_color"), EditorStringName(Editor));
 		settings["axis_y_color"] = EditorNode::get_singleton()->get_editor_theme()->get_color(SNAME("axis_y_color"), EditorStringName(Editor));
 	}
 
@@ -154,9 +155,13 @@ void GameViewDebugger::_session_started(Ref<EditorDebuggerSession> p_session) {
 	Dictionary shortcut_settings;
 	shortcut_settings["editor/suspend_resume_embedded_project"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("editor/suspend_resume_embedded_project"));
 	shortcut_settings["editor/next_frame_embedded_project"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("editor/next_frame_embedded_project"));
+	shortcut_settings["spatial_editor/tool_select"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("spatial_editor/tool_select"));
 	shortcut_settings["canvas_item_editor/select_mode"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("canvas_item_editor/select_mode"));
 	shortcut_settings["canvas_item_editor/pan_mode"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("canvas_item_editor/pan_mode"));
 	if (!is_native) {
+		shortcut_settings["spatial_editor/tool_move"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("spatial_editor/tool_move"));
+		shortcut_settings["spatial_editor/tool_rotate"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("spatial_editor/tool_rotate"));
+		shortcut_settings["spatial_editor/tool_scale"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("spatial_editor/tool_scale"));
 		shortcut_settings["canvas_item_editor/move_mode"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("canvas_item_editor/move_mode"));
 		shortcut_settings["canvas_item_editor/rotate_mode"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("canvas_item_editor/rotate_mode"));
 		shortcut_settings["canvas_item_editor/scale_mode"] = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("canvas_item_editor/scale_mode"));
@@ -758,6 +763,9 @@ void GameView::_update_debugger_buttons() {
 		}
 	}
 	ci_local_space_button->set_disabled(is_native);
+	for (int i = RuntimeNodeSelect::SELECT_MODE_MOVE; i < RuntimeNodeSelect::SELECT_MODE_MAX; i++) {
+		n3d_button[i]->set_disabled(is_native);
+	}
 
 	menu = game_window_options_menu->get_popup();
 	if (empty) {
@@ -1661,7 +1669,7 @@ GameView::GameView(Ref<GameViewDebugger> p_debugger, EmbeddedProcessBase *p_embe
 	node_type_button[RuntimeNodeSelect::NODE_TYPE_3D]->set_button_group(node_group);
 	node_type_button[RuntimeNodeSelect::NODE_TYPE_3D]->set_theme_type_variation("FlatButtonNoIconTint");
 	node_type_button[RuntimeNodeSelect::NODE_TYPE_3D]->connect(SceneStringName(pressed), callable_mp(this, &GameView::_node_type_pressed).bind(RuntimeNodeSelect::NODE_TYPE_3D));
-	node_type_button[RuntimeNodeSelect::NODE_TYPE_3D]->set_tooltip_text(TTRC("Disable game input to allow selecting Node3Ds and manipulating the 3D camera."));
+	node_type_button[RuntimeNodeSelect::NODE_TYPE_3D]->set_tooltip_text(TTRC("Disable game input to select and transform Node3Ds and manipulate the 3D camera."));
 
 	main_menu_fc->add_child(memnew(VSeparator));
 
@@ -1810,6 +1818,15 @@ GameView::GameView(Ref<GameViewDebugger> p_debugger, EmbeddedProcessBase *p_embe
 		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_n3d_tool).bind(RuntimeNodeSelect::SELECT_MODE_SINGLE));
 		n3d_button[RuntimeNodeSelect::SELECT_MODE_SINGLE] = button;
 	}
+	auto add_transform_tool = [&](RuntimeNodeSelect::SelectMode p_tool, const StringName &p_icon, const String &p_shortcut) {
+		Button *button = _setup_button(p_icon, n3d_group, ED_GET_SHORTCUT(p_shortcut));
+		n3d_bar->get_hbox()->add_child(button);
+		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_n3d_tool).bind(p_tool));
+		n3d_button[p_tool] = button;
+	};
+	add_transform_tool(RuntimeNodeSelect::SELECT_MODE_MOVE, SNAME("ToolMove"), "spatial_editor/tool_move");
+	add_transform_tool(RuntimeNodeSelect::SELECT_MODE_ROTATE, SNAME("ToolRotate"), "spatial_editor/tool_rotate");
+	add_transform_tool(RuntimeNodeSelect::SELECT_MODE_SCALE, SNAME("ToolScale"), "spatial_editor/tool_scale");
 	{
 		Button *button = _setup_button(SNAME("ListSelect"), n3d_group);
 		n3d_bar->get_hbox()->add_child(button);

@@ -125,6 +125,12 @@ void SceneDebugger::_handle_embed_input(const Ref<InputEvent> &p_event, const Di
 
 	LocalVector<String> shortcuts = {
 		"editor/suspend_resume_embedded_project",
+		"spatial_editor/tool_select",
+#ifdef TOOLS_ENABLED
+		"spatial_editor/tool_move",
+		"spatial_editor/tool_rotate",
+		"spatial_editor/tool_scale",
+#endif
 		"canvas_item_editor/select_mode",
 		"canvas_item_editor/pan_mode",
 #ifdef TOOLS_ENABLED
@@ -135,6 +141,11 @@ void SceneDebugger::_handle_embed_input(const Ref<InputEvent> &p_event, const Di
 #endif
 	};
 	for (const String &key : shortcuts) {
+		const RuntimeNodeSelect::NodeType mode = RuntimeNodeSelect::get_singleton()->node_select_type;
+		if ((key.begins_with("spatial_editor/") && mode != RuntimeNodeSelect::NODE_TYPE_3D) ||
+				(key.begins_with("canvas_item_editor/") && mode != RuntimeNodeSelect::NODE_TYPE_2D)) {
+			continue;
+		}
 		Ref<Shortcut> shortcut = p_settings.get(key, Ref<Shortcut>());
 		if (shortcut.is_valid() && shortcut->matches_event(k) && !k->is_echo()) {
 			EngineDebugger::get_singleton()->send_message("editor_shortcut_pressed", { key });
@@ -241,11 +252,21 @@ Error SceneDebugger::_msg_inspect_objects(const Array &p_args) {
 Error SceneDebugger::_msg_change_canvas_item_states(const Array &p_args) {
 	ERR_FAIL_COND_V(p_args.size() != 1, ERR_INVALID_DATA);
 	for (KeyValue kv : (Dictionary)p_args[0]) {
+#ifndef _3D_DISABLED
+		if (kv.value.get_type() == Variant::TRANSFORM3D) {
+			Node3D *node = ObjectDB::get_instance<Node3D>(kv.key);
+			if (node && node->is_inside_tree()) {
+				node->set_global_transform(kv.value);
+			}
+			continue;
+		}
+#endif
 		CanvasItem *ci = ObjectDB::get_instance<CanvasItem>(kv.key);
 		if (ci) {
 			ci->_edit_set_state(kv.value);
 		}
 	}
+	RuntimeNodeSelect::get_singleton()->_queue_selection_update();
 	return OK;
 }
 
