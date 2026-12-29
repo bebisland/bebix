@@ -1405,6 +1405,11 @@ void Node3DEditorViewport::_compute_edit(const Point2 &p_point) {
 	_edit.plane = TRANSFORM_VIEW;
 	spatial_editor->update_transform_gizmo();
 	_edit.center = spatial_editor->get_gizmo_transform().origin;
+	if (_edit.mode == TRANSFORM_ROTATE) {
+		// View rotation can also start by dragging the selection or using a shortcut.
+		_edit.rotation_axis = _get_camera_normal();
+		_edit.view_axis_local = spatial_editor->get_gizmo_transform().basis.xform_inv(_edit.rotation_axis).normalized();
+	}
 
 	Node3D *selected = spatial_editor->get_single_selected_node();
 	Node3DEditorSelectedItem *se = selected ? editor_selection->get_node_editor_data<Node3DEditorSelectedItem>(selected) : nullptr;
@@ -1650,8 +1655,6 @@ bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, b
 				_edit.plane = TRANSFORM_VIEW;
 				_edit.accumulated_rotation_angle = 0.0;
 				_edit.rotation_angle = 0.0;
-				_edit.rotation_axis = _get_camera_normal();
-				_edit.view_axis_local = spatial_editor->get_gizmo_transform().basis.xform_inv(_get_camera_normal()).normalized();
 				_edit.gizmo_initiated = true;
 			}
 			return true;
@@ -1666,7 +1669,6 @@ bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, b
 				_edit.show_rotation_line = false;
 				_edit.accumulated_rotation_angle = 0.0;
 				_edit.rotation_angle = 0.0;
-				_edit.rotation_axis = _get_camera_normal();
 				_edit.gizmo_initiated = true;
 				spatial_editor->select_gizmo_highlight_axis(-1);
 			}
@@ -1852,6 +1854,9 @@ Transform3D Node3DEditorViewport::_compute_transform(TransformMode p_mode, const
 				axis = parent_global_basis.xform_inv(p_motion);
 			}
 
+			if (axis.is_zero_approx()) {
+				return p_local ? p_original_local : p_original;
+			}
 			if (p_local) {
 				r.basis = Basis(axis.normalized(), p_extra) * p_original_local.basis;
 				r.origin = p_original_local.origin;
