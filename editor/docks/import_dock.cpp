@@ -609,9 +609,7 @@ void ImportDock::_reimport_attempt() {
 	}
 
 	if (!need_cleanup.is_empty() || used_in_resources) {
-		cleanup_warning->set_visible(!need_cleanup.is_empty());
-		label_warning->set_visible(used_in_resources);
-		reimport_confirm->popup_centered();
+		_reimport_and_cleanup();
 		return;
 	}
 
