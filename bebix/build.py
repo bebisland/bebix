@@ -19,11 +19,13 @@ USAGE = "Usage: ./build [all|editor|templates|linux|windows|web|android]"
 
 
 def targets():
-    if len(sys.argv) == 1 and sys.stdin.isatty() and sys.stdout.isatty():
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise RuntimeError("Run ./build in an interactive terminal.")
+    if len(sys.argv) == 1:
         return menu(TEMPLATES, ROOT / "bebix/build.config")
 
     aliases = {v: k for k, v in PROFILES.items()}
-    name = sys.argv[1] if len(sys.argv) > 1 else "all"
+    name = sys.argv[1]
     if name in ("Exit", "-h", "--help"):
         if name != "Exit":
             print(USAGE)
