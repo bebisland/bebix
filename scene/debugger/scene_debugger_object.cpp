@@ -36,6 +36,7 @@
 #include "core/io/marshalls.h"
 #include "core/object/script_language.h"
 #include "scene/main/node.h"
+#include "scene/main/scene_tree.h"
 
 SceneDebuggerObject::SceneDebuggerObject(Object *p_obj) {
 	if (!p_obj) {
@@ -296,6 +297,7 @@ SceneDebuggerTree::SceneDebuggerTree(Node *p_root) {
 	// Flatten tree into list, depth first, use stack to avoid recursion.
 	List<Node *> stack;
 	stack.push_back(p_root);
+	const Node *current_scene = p_root->is_inside_tree() ? p_root->get_tree()->get_current_scene() : nullptr;
 	bool is_root = true;
 	const StringName &is_visible_in_tree_sn = SNAME("is_visible_in_tree");
 	while (stack.size()) {
@@ -323,6 +325,10 @@ SceneDebuggerTree::SceneDebuggerTree(Node *p_root) {
 					view_flags |= uint8_t(visible_in_tree) * RemoteNode::VIEW_VISIBLE_IN_TREE;
 				}
 			}
+		}
+
+		if (n == current_scene) {
+			view_flags |= RemoteNode::VIEW_CURRENT_SCENE;
 		}
 
 		String class_name;

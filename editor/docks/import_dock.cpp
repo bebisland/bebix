@@ -517,6 +517,10 @@ void ImportDock::_preset_selected(int p_idx) {
 	_set_dirty(true);
 }
 
+bool ImportDock::has_content() const {
+	return content->is_visible();
+}
+
 void ImportDock::clear() {
 	imported->set_text("");
 	import->set_disabled(true);

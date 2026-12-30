@@ -201,6 +201,7 @@ public:
 	void reload_scripts(const Vector<String> &p_script_paths);
 
 	// Remote inspector/edit.
+	void set_game_view_active(bool p_active);
 	void request_remote_tree();
 	void set_remote_selection(const TypedArray<int64_t> &p_ids, int p_debugger);
 	void clear_remote_tree_selection();

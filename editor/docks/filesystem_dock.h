@@ -277,6 +277,7 @@ private:
 	FileSystemTree *tree = nullptr;
 	FileSystemList *files = nullptr;
 	bool import_dock_needs_update = false;
+	bool import_dock_auto_shown = false;
 	TreeItem *resources_item = nullptr;
 	TreeItem *favorites_item = nullptr;
 	Control *had_focus = nullptr;
@@ -383,6 +384,8 @@ private:
 	void _file_list_empty_clicked(const Vector2 &p_pos, MouseButton p_mouse_button_index);
 	void _tree_empty_click(const Vector2 &p_pos, MouseButton p_button);
 	void _tree_empty_selected();
+	bool _has_file_selection() const;
+	bool _clear_file_selection();
 	void _thumbnail_size_changed(float p_value);
 	void _thumbnail_size_timeout();
 

@@ -73,6 +73,7 @@ public:
 			VIEW_HAS_VISIBLE_METHOD = 1 << 1,
 			VIEW_VISIBLE = 1 << 2,
 			VIEW_VISIBLE_IN_TREE = 1 << 3,
+			VIEW_CURRENT_SCENE = 1 << 4,
 		};
 
 		RemoteNode(int p_child, const String &p_name, const String &p_type, ObjectID p_id, const String p_scene_file_path, int p_view_flags) {

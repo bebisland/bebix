@@ -275,6 +275,12 @@ void EditorDebuggerTree::update_scene_tree(const SceneDebuggerTree *p_tree, int 
 		if (parent) {
 			current_path += (String)parent->get_meta("node_path");
 
+			// Consume the request once, so later refreshes respect manual folding.
+			if (unfold_current_scene && (node.view_flags & SceneDebuggerTree::RemoteNode::VIEW_CURRENT_SCENE)) {
+				unfold_cache.insert(node.id);
+				unfold_current_scene = false;
+			}
+
 			// Set current item as collapsed if necessary (root is never collapsed).
 			if (!unfold_cache.has(node.id)) {
 				item->set_collapsed(true);
@@ -479,6 +485,7 @@ Variant EditorDebuggerTree::get_drag_data(const Point2 &p_point) {
 
 void EditorDebuggerTree::set_new_session() {
 	new_session = true;
+	unfold_current_scene = false;
 	selection_cache.clear();
 }
 

@@ -2071,6 +2071,7 @@ void GameViewPluginBase::_dock_visibility_changed(EditorDock *p_dock) {
 	if (!p_dock->is_visible_in_tree()) {
 		return;
 	}
+	EditorDebuggerNode::get_singleton()->set_game_view_active(true);
 	if (window_wrapper) {
 		if (EditorRunBar::get_singleton()->is_playing() && window_wrapper->get_window_enabled()) {
 			_focus_another_editor();

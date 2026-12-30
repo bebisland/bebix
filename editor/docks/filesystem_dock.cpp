@@ -1526,6 +1526,10 @@ void FileSystemDock::_fs_changed() {
 		select_after_scan.clear();
 		import_dock_needs_update = true;
 		_update_import_dock();
+	} else if (import_dock_auto_shown && !_has_file_selection()) {
+		// A rescan can remove the selected file without a selection signal.
+		import_dock_needs_update = true;
+		_update_import_dock();
 	}
 
 	set_process(false);
@@ -3980,7 +3984,32 @@ void FileSystemDock::_tree_empty_selected() {
 	if (file_list_vb->is_visible()) {
 		_update_file_list(false);
 	}
-	_update_selection_changed();
+	import_dock_needs_update = true;
+	_update_import_dock();
+}
+
+bool FileSystemDock::_has_file_selection() const {
+	return display_mode == DISPLAY_MODE_TREE_ONLY ? !_tree_get_selected().is_empty() : files->is_anything_selected();
+}
+
+bool FileSystemDock::_clear_file_selection() {
+	if (!_has_file_selection()) {
+		return false;
+	}
+	if (display_mode == DISPLAY_MODE_TREE_ONLY) {
+		tree->deselect_all();
+	}
+	files->deselect_all();
+	if (!current_path.is_empty() && current_path != "Favorites" && !current_path.ends_with("/")) {
+		current_path = current_path.get_base_dir();
+		if (!current_path.ends_with("/")) {
+			current_path += "/";
+		}
+		_set_current_path_line_edit_text(current_path);
+	}
+	import_dock_needs_update = true;
+	_update_import_dock();
+	return true;
 }
 
 void FileSystemDock::_thumbnail_size_changed(float p_value) {
@@ -4028,6 +4057,10 @@ void FileSystemDock::_file_list_item_clicked(int p_item, const Vector2 &p_pos, M
 }
 
 void FileSystemDock::_file_list_empty_clicked(const Vector2 &p_pos, MouseButton p_mouse_button_index) {
+	if (p_mouse_button_index == MouseButton::LEFT) {
+		_clear_file_selection();
+		return;
+	}
 	if (p_mouse_button_index != MouseButton::RIGHT) {
 		return;
 	}
@@ -4154,6 +4187,10 @@ void FileSystemDock::_tree_gui_input(Ref<InputEvent> p_event) {
 
 	Ref<InputEventKey> key = p_event;
 	if (key.is_valid() && key->is_pressed() && !key->is_echo()) {
+		if (key->get_keycode() == Key::ESCAPE && _clear_file_selection()) {
+			accept_event();
+			return;
+		}
 		int option_id = _get_menu_option_from_key(key);
 		if (option_id > -1) {
 			_tree_rmb_option(option_id);
@@ -4253,6 +4290,10 @@ void FileSystemDock::_file_list_gui_input(Ref<InputEvent> p_event) {
 
 	Ref<InputEventKey> key = p_event;
 	if (key.is_valid() && key->is_pressed() && !key->is_echo()) {
+		if (key->get_keycode() == Key::ESCAPE && _clear_file_selection()) {
+			accept_event();
+			return;
+		}
 		int option_id = _get_menu_option_from_key(key);
 		if (option_id > -1) {
 			_file_list_rmb_option(option_id);
@@ -4338,29 +4379,38 @@ void FileSystemDock::_update_import_dock() {
 		}
 	}
 
-	if (!selected.is_empty() && selected[0] == "res://") {
-		// Scanning res:// is costly and unlikely to yield any useful results.
-		return;
-	}
-
-	// Expand directory selection.
+	// Expand directory selection without scanning the entire project.
 	Vector<String> efiles;
 	String extension;
+	bool has_file = false;
 	for (const String &fpath : selected) {
+		if (fpath == "res://") {
+			efiles.clear();
+			break;
+		}
+		has_file = has_file || !fpath.ends_with("/");
 		if (!_get_imported_files(fpath, extension, efiles)) {
 			break;
 		}
 	}
 
+	ImportDock *dock = ImportDock::get_singleton();
 	if (efiles.is_empty()) {
-		ImportDock::get_singleton()->clear();
+		dock->clear();
 	} else if (efiles.size() == 1) {
-		ImportDock::get_singleton()->set_edit_path(efiles[0]);
+		dock->set_edit_path(efiles[0]);
 	} else {
-		ImportDock::get_singleton()->set_edit_multiple_paths(efiles);
+		dock->set_edit_multiple_paths(efiles);
 	}
 
 	import_dock_needs_update = false;
+	if (has_file && dock->has_content()) {
+		dock->make_visible();
+		import_dock_auto_shown = true;
+	} else if (import_dock_auto_shown) {
+		import_dock_auto_shown = false;
+		SceneTreeDock::get_singleton()->make_visible();
+	}
 }
 
 void FileSystemDock::_feature_profile_changed() {

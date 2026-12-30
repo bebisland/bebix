@@ -46,6 +46,7 @@
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/run/editor_run_bar.h"
+#include "editor/run/game_view_plugin.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_settings.h"
@@ -463,13 +464,7 @@ void EditorDebuggerNode::_notification(int p_what) {
 				}
 
 				EditorRunBar::get_singleton()->get_pause_button()->set_disabled(false);
-				// Switch to remote tree view if so desired.
 				remote_scene_tree->set_new_session();
-				auto_switch_remote_scene_tree = EDITOR_GET("debugger/auto_switch_to_remote_scene_tree");
-				if (auto_switch_remote_scene_tree) {
-					SceneTreeDock::get_singleton()->show_remote_tree();
-				}
-				// Good to go.
 				SceneTreeDock::get_singleton()->show_tab_buttons();
 				debugger->set_editor_remote_tree(remote_scene_tree);
 				debugger->start(server->take_connection());
@@ -482,6 +477,13 @@ void EditorDebuggerNode::_notification(int p_what) {
 				debugger->update_live_edit_root();
 
 				_update_debugger_tabs();
+				// Game may have become visible before the debugger connected.
+				auto_switch_remote_scene_tree = EDITOR_GET("debugger/auto_switch_to_remote_scene_tree");
+				if (GameView::get_dock() && GameView::get_dock()->is_visible_in_tree()) {
+					set_game_view_active(true);
+				} else if (auto_switch_remote_scene_tree) {
+					SceneTreeDock::get_singleton()->show_remote_tree();
+				}
 			}
 		} break;
 	}
@@ -776,6 +778,25 @@ String EditorDebuggerNode::get_var_value(const String &p_var) const {
 }
 
 // LiveEdit/Inspector
+void EditorDebuggerNode::set_game_view_active(bool p_active) {
+	if (tabs->get_current_tab() < 0) {
+		return;
+	}
+	ScriptEditorDebugger *debugger = get_current_debugger();
+	if (!debugger || !debugger->is_session_active()) {
+		return;
+	}
+
+	remote_scene_tree->set_unfold_current_scene(p_active);
+	SceneTreeDock *dock = SceneTreeDock::get_singleton();
+	if (p_active) {
+		dock->make_visible();
+		dock->show_remote_tree();
+	} else {
+		dock->hide_remote_tree();
+	}
+}
+
 void EditorDebuggerNode::request_remote_tree() {
 	ScriptEditorDebugger *current_debugger = get_current_debugger();
 	ERR_FAIL_NULL(current_debugger);

@@ -31,11 +31,13 @@
 #include "editor_main_screen.h"
 
 #include "core/object/callable_mp.h"
+#include "editor/debugger/editor_debugger_node.h"
 #include "editor/docks/editor_dock.h"
 #include "editor/docks/editor_dock_manager.h"
 #include "editor/editor_node.h"
 #include "editor/plugins/editor_plugin.h"
 #include "editor/scene/3d/node_3d_editor_plugin.h"
+#include "editor/scene/canvas_item_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 
@@ -78,6 +80,11 @@ void EditorMainScreen::_on_tab_changed(int p_tab) {
 	EditorDock *dock = get_dock(p_tab);
 	if (!dock) {
 		return;
+	}
+	if (dock == CanvasItemEditor::get_singleton() || dock == Node3DEditor::get_singleton()) {
+		if (EditorDebuggerNode *debugger = EditorDebuggerNode::get_singleton()) {
+			debugger->set_game_view_active(false);
+		}
 	}
 	const String new_main_screen = dock->get_display_title();
 

@@ -103,6 +103,7 @@ public:
 	void set_edit_multiple_paths(const Vector<String> &p_paths);
 	void reimport_resources(const Vector<String> &p_paths);
 	void initialize_import_options() const;
+	bool has_content() const;
 	void clear();
 
 	ImportDock();
