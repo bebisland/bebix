@@ -695,6 +695,22 @@ void EditorData::remove_scene(int p_idx) {
 	InspectorDock::get_inspector_singleton()->cleanup_object();
 }
 
+void EditorData::discard_detached_selection(int p_idx) {
+	EditedScene &scene = edited_scene.write[p_idx];
+	if (p_idx == current_edited_scene) {
+		// The live selection tracks tree_exiting and replaces this snapshot on tab switch.
+		scene.selection.clear();
+		return;
+	}
+	for (List<Node *>::Element *item = scene.selection.front(); item;) {
+		List<Node *>::Element *next = item->next();
+		if (item->get() != scene.root && !scene.root->is_ancestor_of(item->get())) {
+			scene.selection.erase(item);
+		}
+		item = next;
+	}
+}
+
 void EditorData::set_scene_root(int p_idx, Node *p_root) {
 	ERR_FAIL_INDEX(p_idx, edited_scene.size());
 	EditedScene &scene_info = edited_scene.write[p_idx];

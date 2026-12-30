@@ -201,6 +201,7 @@ public:
 
 	int add_edited_scene(int p_at_pos);
 	void remove_scene(int p_idx);
+	void discard_detached_selection(int p_idx);
 	void set_scene_root(int p_idx, Node *p_root);
 	void set_scene_resource(int p_idx, const Ref<PackedScene> &p_scene);
 	void set_edited_scene(int p_idx);

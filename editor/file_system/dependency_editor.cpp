@@ -33,16 +33,20 @@
 #include "core/config/project_settings.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
+#include "core/io/resource_saver.h"
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
 #include "editor/docks/filesystem_dock.h"
+#include "editor/editor_data.h"
 #include "editor/editor_node.h"
+#include "editor/editor_undo_redo_manager.h"
 #include "editor/editor_string_names.h"
 #include "editor/file_system/editor_file_system.h"
 #include "editor/gui/editor_file_dialog.h"
 #include "editor/gui/editor_quick_open_dialog.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
+#include "scene/animation/animation_mixer.h"
 #include "scene/gui/box_container.h"
 #include "scene/gui/item_list.h"
 #include "scene/gui/line_edit.h"
@@ -50,6 +54,7 @@
 #include "scene/gui/menu_button.h"
 #include "scene/gui/popup_menu.h"
 #include "scene/gui/tree.h"
+#include "scene/resources/packed_scene.h"
 
 static void _setup_search_file_dialog(EditorFileDialog *p_dialog, const String &p_file, const String &p_type) {
 	p_dialog->set_title(vformat(TTR("Search Replacement For: %s"), p_file.get_file()));
@@ -795,40 +800,169 @@ void DependencyRemoveDialog::show(const Vector<String> &p_folders, const Vector<
 	} else {
 		_build_removed_dependency_tree(removed_deps);
 		vb_owners->show();
-		text->set_text(TTR("The files being removed are required by other resources in order for them to work.\nRemove them anyway? (Cannot be undone.)\nDepending on your filesystem configuration, the files will either be moved to the system trash or deleted permanently."));
+		text->set_text(TTR("The files being removed are required by other resources in order for them to work.\nRemove them and clear their references from scenes and resources? (Cannot be undone.)\nDepending on your filesystem configuration, the files will either be moved to the system trash or deleted permanently."));
 		popup_centered(Size2(500, 350));
 	}
 
 	EditorFileSystem::get_singleton()->scan_changes();
 }
 
+// Only follow built-in resources. External files are handled once, as separate owners.
+class RemovedResourceCleaner {
+	const HashSet<String> &paths;
+	HashSet<ObjectID> visited;
+
+	bool removed(const Ref<Resource> &p_resource) const {
+		return p_resource.is_valid() && paths.has(p_resource->get_path().get_slice("::", 0));
+	}
+
+	bool clean_value(Variant &r_value, int p_depth = 0) {
+		if (p_depth > 32) {
+			return false;
+		}
+		if (r_value.get_type() == Variant::OBJECT) {
+			Ref<Resource> resource = r_value;
+			if (removed(resource)) {
+				r_value = Variant();
+				return true;
+			}
+			if (resource.is_valid() && resource->is_built_in() && !Object::cast_to<PackedScene>(resource.ptr())) {
+				return clean_properties(resource.ptr());
+			}
+		} else if (r_value.get_type() == Variant::ARRAY) {
+			Array array = r_value;
+			bool changed = false;
+			for (int i = 0; i < array.size(); i++) {
+				Variant value = array[i];
+				if (clean_value(value, p_depth + 1)) {
+					if (!changed) {
+						array = array.duplicate();
+					}
+					array[i] = value;
+					changed = true;
+				}
+			}
+			if (changed) {
+				r_value = array;
+				return true;
+			}
+		} else if (r_value.get_type() == Variant::DICTIONARY) {
+			Dictionary dict = r_value;
+			bool changed = false;
+			for (const Variant &key : dict.keys()) {
+				Variant value = dict[key];
+				const bool remove_key = key.get_type() == Variant::OBJECT && removed(key);
+				if (remove_key || clean_value(value, p_depth + 1)) {
+					if (!changed) {
+						dict = dict.duplicate();
+					}
+					if (remove_key || value.get_type() == Variant::NIL) {
+						dict.erase(key);
+					} else {
+						dict[key] = value;
+					}
+					changed = true;
+				}
+			}
+			if (changed) {
+				r_value = dict;
+				return true;
+			}
+		}
+		return false;
+	}
+
+public:
+	explicit RemovedResourceCleaner(const HashSet<String> &p_paths) : paths(p_paths) {}
+
+	bool clean_properties(Object *p_object) {
+		if (visited.has(p_object->get_instance_id())) {
+			return false;
+		}
+		bool changed = false;
+		visited.insert(p_object->get_instance_id());
+		List<PropertyInfo> properties;
+		p_object->get_property_list(&properties);
+		for (const PropertyInfo &property : properties) {
+			if (!(property.usage & PROPERTY_USAGE_STORAGE) || property.hint == PROPERTY_HINT_NODE_TYPE ||
+					(property.type != Variant::OBJECT && property.type != Variant::ARRAY && property.type != Variant::DICTIONARY)) {
+				continue;
+			}
+			Variant value = p_object->get(property.name);
+			if (!clean_value(value)) {
+				continue;
+			}
+			// Nested resources were changed in place. Reassigning them can rebuild the node.
+			if (value.get_type() == Variant::OBJECT) {
+				changed = true;
+				continue;
+			}
+			AnimationMixer *mixer = Object::cast_to<AnimationMixer>(p_object);
+			if (mixer && value.get_type() == Variant::NIL && String(property.name).begins_with("libraries/")) {
+				mixer->remove_animation_library(String(property.name).trim_prefix("libraries/"));
+			} else {
+				p_object->set(property.name, value);
+			}
+			changed = true;
+		}
+		return changed;
+	}
+
+	bool clean_scene(Node *p_node, Node *p_root) {
+		bool changed = false;
+		Ref<SceneState> removed_base;
+		if (p_node == p_root) {
+			const Ref<SceneState> base = p_root->get_scene_inherited_state();
+			if (base.is_valid() && paths.has(base->get_path())) {
+				removed_base = base;
+				p_root->set_scene_inherited_state(Ref<SceneState>());
+				changed = true;
+			}
+		}
+		for (int i = p_node->get_child_count() - 1; i >= 0; --i) {
+			Node *child = p_node->get_child(i);
+			if (child->get_owner() != p_root) {
+				continue;
+			}
+			const bool inherited = removed_base.is_valid() && removed_base->find_node_by_path(p_root->get_path_to(child)) >= 0;
+			if (inherited || paths.has(child->get_scene_file_path())) {
+				p_node->remove_child(child);
+				child->queue_free();
+				changed = true;
+			} else {
+				changed |= clean_scene(child, p_root);
+			}
+		}
+		return clean_properties(p_node) || changed;
+	}
+};
+
 void DependencyRemoveDialog::ok_pressed() {
+	// Read the on-disk owners before the dependency disappears. Keep unsaved edits
+	// in open tabs separate from the files updated by this operation.
+	Vector<RemovedDependency> dependencies;
+	_find_all_removed_dependencies(EditorFileSystem::get_singleton()->get_filesystem(), dependencies);
+	HashMap<String, Ref<Resource>> owners_on_disk;
+	for (const RemovedDependency &dep : dependencies) {
+		const String ext = dep.file.get_extension().to_lower();
+		if (owners_on_disk.has(dep.file) || (ext != "tscn" && ext != "scn" && ext != "tres" && ext != "res")) {
+			continue;
+		}
+		Ref<Resource> owner = ResourceLoader::load(dep.file, "", ResourceFormatLoader::CACHE_MODE_IGNORE);
+		if (owner.is_null()) {
+			EditorNode::get_singleton()->add_io_error(vformat(TTR("Cannot load dependency owner: %s"), dep.file));
+			return;
+		}
+		owners_on_disk.insert(dep.file, owner);
+	}
+
 	HashMap<String, StringName> setting_path_map;
 	for (const StringName &setting : FileSystemDock::get_singleton()->get_path_project_settings()) {
 		const String path = ResourceUID::ensure_path(GLOBAL_GET(setting));
 		setting_path_map[path] = setting;
 	}
 
-	bool project_settings_modified = false;
-
-	for (const KeyValue<String, String> &E : all_remove_files) {
-		String file = E.key;
-
-		if (ResourceCache::has(file)) {
-			Ref<Resource> res = ResourceCache::get_ref(file);
-			emit_signal(SNAME("resource_removed"), res);
-			res->set_path("");
-		}
-
-		// If the file we are deleting for e.g. the main scene, default environment,
-		// or audio bus layout, we must clear its definition in Project Settings.
-		const StringName *setting_name = setting_path_map.getptr(file);
-		if (setting_name) {
-			ProjectSettings::get_singleton()->set(*setting_name, "");
-			project_settings_modified = true;
-		}
-	}
-
+	HashSet<String> removed;
 	for (const String &file : files_to_delete) {
 		const String path = OS::get_singleton()->get_resource_dir() + file.replace_first("res://", "/");
 		print_verbose("Moving to trash: " + path);
@@ -836,30 +970,102 @@ void DependencyRemoveDialog::ok_pressed() {
 		if (err != OK) {
 			EditorNode::get_singleton()->add_io_error(TTR("Cannot remove:") + "\n" + file + "\n");
 		} else {
+			removed.insert(file);
 			emit_signal(SNAME("file_removed"), file);
 		}
 	}
-	if (project_settings_modified) {
-		ProjectSettings::get_singleton()->save();
+
+	HashSet<String> removed_folders;
+	for (const String &folder : dirs_to_delete) {
+		const String path = OS::get_singleton()->get_resource_dir() + folder.trim_prefix("res://");
+		if (OS::get_singleton()->move_to_trash(path) != OK) {
+			EditorNode::get_singleton()->add_io_error(TTR("Cannot remove:") + "\n" + folder + "\n");
+		} else {
+			removed_folders.insert(folder);
+			emit_signal(SNAME("folder_removed"), folder);
+		}
+	}
+	for (const KeyValue<String, String> &entry : all_remove_files) {
+		if (removed_folders.has(entry.value)) {
+			removed.insert(entry.key);
+		}
+	}
+	EditorData &data = EditorNode::get_editor_data();
+	for (int i = 0; !removed.is_empty() && i < data.get_edited_scene_count(); i++) {
+		Node *root = data.get_edited_scene_root(i);
+		if (root && !removed.has(data.get_scene_path(i)) && RemovedResourceCleaner(removed).clean_scene(root, root)) {
+			data.discard_detached_selection(i);
+			EditorUndoRedoManager::get_singleton()->clear_history(data.get_scene_history_id(i));
+		}
 	}
 
-	if (dirs_to_delete.is_empty()) {
-		// If we only deleted files we should only need to tell the file system about the files we touched.
-		for (int i = 0; i < files_to_delete.size(); ++i) {
-			EditorFileSystem::get_singleton()->update_file(files_to_delete[i]);
-		}
-	} else {
-		for (int i = 0; i < dirs_to_delete.size(); ++i) {
-			String path = OS::get_singleton()->get_resource_dir() + dirs_to_delete[i].replace_first("res://", "/");
-			print_verbose("Moving to trash: " + path);
-			Error err = OS::get_singleton()->move_to_trash(path);
+	for (const KeyValue<String, Ref<Resource>> &entry : owners_on_disk) {
+		const String &path = entry.key;
+		RemovedResourceCleaner cleaner(removed);
+		Ref<PackedScene> scene = entry.value;
+		if (scene.is_valid()) {
+			Node *root = scene->instantiate(PackedScene::GEN_EDIT_STATE_MAIN);
+			if (!root) {
+				EditorNode::get_singleton()->add_io_error(vformat(TTR("Cannot instantiate scene: %s"), path));
+				continue;
+			}
+			const bool changed = cleaner.clean_scene(root, root);
+			if (!changed) {
+				memdelete(root);
+				continue;
+			}
+			scene->recreate_state();
+			const Error err = scene->pack(root);
+			memdelete(root);
 			if (err != OK) {
-				EditorNode::get_singleton()->add_io_error(TTR("Cannot remove:") + "\n" + dirs_to_delete[i] + "\n");
-			} else {
-				emit_signal(SNAME("folder_removed"), dirs_to_delete[i]);
+				EditorNode::get_singleton()->add_io_error(vformat(TTR("Cannot pack scene: %s"), path));
+				continue;
+			}
+		} else {
+			Ref<Resource> live = ResourceCache::get_ref(path);
+			if (live.is_valid()) {
+				RemovedResourceCleaner(removed).clean_properties(live.ptr());
+			}
+			if (!cleaner.clean_properties(entry.value.ptr())) {
+				continue;
 			}
 		}
+		if (ResourceSaver::save(entry.value, path) != OK) {
+			EditorNode::get_singleton()->add_io_error(vformat(TTR("Cannot save dependency owner: %s"), path));
+			continue;
+		}
+		if (scene.is_valid()) {
+			Ref<PackedScene> cached = ResourceCache::get_ref(path);
+			if (cached.is_valid()) {
+				cached->replace_state(scene->get_state());
+			}
+			const int idx = data.get_edited_scene_from_path(path);
+			if (idx >= 0) {
+				data.set_scene_modified_time(idx, FileAccess::get_modified_time(path));
+			}
+		}
+		EditorFileSystem::get_singleton()->update_file(path);
+	}
 
+	bool settings_changed = false;
+	for (const String &file : removed) {
+		Ref<Resource> res = ResourceCache::get_ref(file);
+		if (res.is_valid()) {
+			emit_signal(SNAME("resource_removed"), res);
+			res->set_path("");
+		}
+		if (setting_path_map.has(file)) {
+			ProjectSettings::get_singleton()->set(setting_path_map[file], "");
+			settings_changed = true;
+		}
+		if (removed_folders.is_empty()) {
+			EditorFileSystem::get_singleton()->update_file(file);
+		}
+	}
+	if (settings_changed) {
+		ProjectSettings::get_singleton()->save();
+	}
+	if (!removed_folders.is_empty()) {
 		EditorFileSystem::get_singleton()->scan_changes();
 	}
 
