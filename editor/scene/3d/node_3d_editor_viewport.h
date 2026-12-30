@@ -279,6 +279,7 @@ private:
 	Camera3D *camera = nullptr;
 	bool transforming = false;
 	bool transform_gizmo_visible = true;
+	bool center_handle_visible = false;
 	bool collision_reposition = false;
 	real_t gizmo_scale;
 
@@ -411,6 +412,7 @@ private:
 		Vector3 center;
 		Point2 mouse_pos;
 		Point2 original_mouse_pos;
+		bool center_handle_drag = false;
 		bool show_rotation_line = false;
 		bool is_trackball = false;
 		Ref<EditorNode3DGizmo> gizmo;

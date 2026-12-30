@@ -1468,6 +1468,7 @@ void Node3DEditorViewport::_update_name() {
 }
 
 void Node3DEditorViewport::_compute_edit(const Point2 &p_point) {
+	_edit.center_handle_drag = false;
 	_edit.original_local = spatial_editor->are_local_coords_enabled();
 	_edit.click_ray = get_ray(p_point);
 	_edit.click_ray_pos = get_ray_pos(p_point);
@@ -1575,6 +1576,17 @@ bool Node3DEditorViewport::_transform_gizmo_select(const Vector2 &p_screenpos, b
 	Vector3 ray = get_ray(p_screenpos);
 
 	Transform3D gt = spatial_editor->get_gizmo_transform();
+
+	if (!previewing && center_handle_visible && p_screenpos.distance_to(point_to_screen(gt.origin)) <= 9 * EDSCALE) {
+		spatial_editor->select_gizmo_highlight_axis(-1);
+		if (!p_highlight_only) {
+			_edit.mode = spatial_editor->get_tool_mode() == Node3DEditor::TOOL_MODE_SCALE ? TRANSFORM_SCALE : TRANSFORM_TRANSLATE;
+			_compute_edit(p_screenpos);
+			_edit.center_handle_drag = true;
+			surface->queue_redraw();
+		}
+		return true;
+	}
 
 	if (spatial_editor->get_tool_mode() == Node3DEditor::TOOL_MODE_TRANSFORM || spatial_editor->get_tool_mode() == Node3DEditor::TOOL_MODE_MOVE) {
 		int col_axis = -1;
@@ -4244,6 +4256,12 @@ void Node3DEditorViewport::_draw() {
 		get_theme_stylebox(SNAME("FocusViewport"), EditorStringName(EditorStyles))->draw(surface->get_canvas_item(), r);
 	}
 
+	if (!previewing && center_handle_visible) {
+		const bool active = _edit.center_handle_drag && _edit.mode != TRANSFORM_NONE && _edit.plane == TRANSFORM_VIEW;
+		const Color color = active ? get_theme_color(SNAME("accent_color"), EditorStringName(Editor)) : Color(1, 1, 1);
+		surface->draw_circle(point_to_screen(spatial_editor->get_gizmo_transform().origin), 6 * EDSCALE, color, true, -1, true);
+	}
+
 	View3DController::Cursor cursor = view_3d_controller->cursor;
 
 	if (cursor.region_select && movement_threshold_passed) {
@@ -5211,6 +5229,11 @@ void Node3DEditorViewport::update_transform_gizmo_view() {
 		return;
 	}
 
+	if (center_handle_visible) {
+		center_handle_visible = false;
+		surface->queue_redraw();
+	}
+
 	Transform3D xform = spatial_editor->get_gizmo_transform();
 
 	Transform3D camera_xform = camera->get_transform();
@@ -5289,6 +5312,11 @@ void Node3DEditorViewport::update_transform_gizmo_view() {
 	}
 
 	bool show_gizmo = spatial_editor->is_gizmo_visible() && !_edit.instant && transform_gizmo_visible && !collision_reposition && !hide_gizmo_during_rotation && !hide_gizmo_during_trackball;
+	const Node3DEditor::ToolMode tool = spatial_editor->get_tool_mode();
+	if (show_gizmo && !camera->is_position_behind(xform.origin) && (tool == Node3DEditor::TOOL_MODE_TRANSFORM || tool == Node3DEditor::TOOL_MODE_MOVE || tool == Node3DEditor::TOOL_MODE_SCALE)) {
+		center_handle_visible = true;
+		surface->queue_redraw();
+	}
 	bool show_rotate_gizmo = show_gizmo && (spatial_editor->get_tool_mode() == Node3DEditor::TOOL_MODE_TRANSFORM || spatial_editor->get_tool_mode() == Node3DEditor::TOOL_MODE_ROTATE);
 
 	for (int i = 0; i < 3; i++) {
@@ -6803,6 +6831,12 @@ void Node3DEditorViewport::update_transform(bool p_shift) {
 					}
 				}
 
+				motion /= click.distance_to(_edit.center);
+			} else if (_edit.center_handle_drag) {
+				// Match Game View. A center click has no initial radius for radial scaling.
+				const Vector2 delta = _edit.mouse_pos - _edit.original_mouse_pos;
+				const real_t amount = MAX(-0.999, (delta.x - delta.y) / (84 * EDSCALE));
+				motion = Vector3(amount, amount, amount);
 			} else {
 				const real_t center_click_dist = click.distance_to(_edit.center);
 				const real_t center_inters_dist = intersection.distance_to(_edit.center);
@@ -6810,11 +6844,9 @@ void Node3DEditorViewport::update_transform(bool p_shift) {
 					break;
 				}
 
-				const real_t scale = center_inters_dist - center_click_dist;
+				const real_t scale = (center_inters_dist - center_click_dist) / center_click_dist;
 				motion = Vector3(scale, scale, scale);
 			}
-
-			motion /= click.distance_to(_edit.center);
 
 			if (spatial_editor->is_snap_enabled()) {
 				snap = spatial_editor->get_scale_snap() / 100;
