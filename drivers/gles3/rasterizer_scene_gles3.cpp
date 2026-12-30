@@ -367,9 +367,10 @@ void RasterizerSceneGLES3::_geometry_instance_add_surface_with_material_chain(Ge
 
 void RasterizerSceneGLES3::_geometry_instance_add_surface(GeometryInstanceGLES3 *ginstance, uint32_t p_surface, RID p_material, RID p_mesh) {
 	GLES3::MaterialStorage *material_storage = GLES3::MaterialStorage::get_singleton();
-	RID m_src;
-
-	m_src = ginstance->data->material_override.is_valid() ? ginstance->data->material_override : p_material;
+	RID m_src = ginstance->data->material_override.is_valid() ? ginstance->data->material_override : p_material;
+	if (m_src.is_null()) {
+		m_src = material_storage->get_empty_surface_material();
+	}
 
 	GLES3::SceneMaterialData *material_data = nullptr;
 
@@ -4799,6 +4800,7 @@ void fragment() {
 		scene_globals.default_material = material_storage->material_allocate();
 		material_storage->material_initialize(scene_globals.default_material);
 		material_storage->material_set_shader(scene_globals.default_material, scene_globals.default_shader);
+		material_storage->init_empty_surface_material();
 		default_material_data_ptr = static_cast<GLES3::SceneMaterialData *>(GLES3::MaterialStorage::get_singleton()->material_get_data(scene_globals.default_material, RSE::SHADER_SPATIAL));
 	}
 
@@ -4934,6 +4936,7 @@ RasterizerSceneGLES3::~RasterizerSceneGLES3() {
 
 	// Scene Shader
 	GLES3::MaterialStorage::get_singleton()->shaders.scene_shader.version_free(scene_globals.shader_default_version);
+	RSG::material_storage->free_empty_surface_material();
 	RSG::material_storage->material_free(scene_globals.default_material);
 	RSG::material_storage->shader_free(scene_globals.default_shader);
 

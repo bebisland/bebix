@@ -4459,9 +4459,10 @@ void RenderForwardClustered::_geometry_instance_add_surface_with_material_chain(
 
 void RenderForwardClustered::_geometry_instance_add_surface(GeometryInstanceForwardClustered *ginstance, uint32_t p_surface, RID p_material, RID p_mesh) {
 	RendererRD::MaterialStorage *material_storage = RendererRD::MaterialStorage::get_singleton();
-	RID m_src;
-
-	m_src = ginstance->data->material_override.is_valid() ? ginstance->data->material_override : p_material;
+	RID m_src = ginstance->data->material_override.is_valid() ? ginstance->data->material_override : p_material;
+	if (m_src.is_null()) {
+		m_src = material_storage->get_empty_surface_material();
+	}
 
 	SceneShaderForwardClustered::MaterialData *material = nullptr;
 
@@ -5129,13 +5130,10 @@ void RenderForwardClustered::mesh_generate_pipelines(RID p_mesh, bool p_backgrou
 	const RID *materials = mesh_storage->mesh_get_surface_count_and_materials(p_mesh, surface_count);
 	Vector<ShaderPipelinePair> pipeline_pairs;
 	for (uint32_t i = 0; i < surface_count; i++) {
-		if (materials[i].is_null()) {
-			continue;
-		}
-
+		const RID surface_material = materials[i].is_valid() ? materials[i] : material_storage->get_empty_surface_material();
 		void *mesh_surface = mesh_storage->mesh_get_surface(p_mesh, i);
 		void *mesh_surface_shadow = mesh_surface;
-		SceneShaderForwardClustered::MaterialData *material = static_cast<SceneShaderForwardClustered::MaterialData *>(material_storage->material_get_data(materials[i], RendererRD::MaterialStorage::SHADER_TYPE_3D));
+		SceneShaderForwardClustered::MaterialData *material = static_cast<SceneShaderForwardClustered::MaterialData *>(material_storage->material_get_data(surface_material, RendererRD::MaterialStorage::SHADER_TYPE_3D));
 		if (material == nullptr || !material->shader_data->is_valid()) {
 			continue;
 		}

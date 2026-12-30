@@ -12,3 +12,11 @@ env.CommandNoCache(
     ["make_ltc_lut.py", "#servers/rendering/storage/ltc/ltc_lut1.dds", "#servers/rendering/storage/ltc/ltc_lut2.dds"],
     env.Run(make_ltc_lut.run),
 )
+
+import empty_shader_builder
+
+env.CommandNoCache(
+    "empty_shader.gen.h",
+    "#bebix/templates/empty.gdshader",
+    env.Run(empty_shader_builder.make_empty_shader),
+)

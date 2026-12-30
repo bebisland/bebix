@@ -35,7 +35,14 @@
 #include "servers/rendering/storage/utilities.h"
 
 class RendererMaterialStorage {
+	RID empty_surface_shader;
+	RID empty_surface_material;
+
 public:
+	void init_empty_surface_material();
+	void free_empty_surface_material();
+	RID get_empty_surface_material() const { return empty_surface_material; }
+
 	virtual ~RendererMaterialStorage() {}
 
 	/* GLOBAL SHADER UNIFORM API */

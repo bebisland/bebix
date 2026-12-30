@@ -886,6 +886,7 @@ void fragment() {
 		default_material = material_storage->material_allocate();
 		material_storage->material_initialize(default_material);
 		material_storage->material_set_shader(default_material, default_shader);
+		material_storage->init_empty_surface_material();
 
 		MaterialData *md = static_cast<MaterialData *>(material_storage->material_get_data(default_material, RendererRD::MaterialStorage::SHADER_TYPE_3D));
 		default_shader_rd = shader.version_get_shader(md->shader_data->version, (use_fp16 ? SHADER_VERSION_MAX * 2 : 0) + SHADER_VERSION_COLOR_PASS);
@@ -1032,6 +1033,7 @@ SceneShaderForwardMobile::~SceneShaderForwardMobile() {
 	material_storage->shader_free(debug_shadow_splits_material_shader);
 
 	material_storage->material_free(overdraw_material);
+	material_storage->free_empty_surface_material();
 	material_storage->material_free(default_material);
 	material_storage->material_free(debug_shadow_splits_material);
 }

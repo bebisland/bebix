@@ -633,6 +633,7 @@ SceneShaderForwardClustered::~SceneShaderForwardClustered() {
 	material_storage->shader_free(debug_shadow_splits_material_shader);
 
 	material_storage->material_free(overdraw_material);
+	material_storage->free_empty_surface_material();
 	material_storage->material_free(default_material);
 	material_storage->material_free(debug_shadow_splits_material);
 }
@@ -950,6 +951,7 @@ void fragment() {
 		default_material = material_storage->material_allocate();
 		material_storage->material_initialize(default_material);
 		material_storage->material_set_shader(default_material, default_shader);
+		material_storage->init_empty_surface_material();
 
 		MaterialData *md = static_cast<MaterialData *>(material_storage->material_get_data(default_material, RendererRD::MaterialStorage::SHADER_TYPE_3D));
 		default_shader_rd = md->shader_data->get_shader_variant(PIPELINE_VERSION_COLOR_PASS, 0, false);
