@@ -357,12 +357,21 @@ void AnimationLibraryEditor::_load_file(const String &p_path) {
 }
 
 void AnimationLibraryEditor::_load_files(const PackedStringArray &p_paths) {
+	_load_files_for_action(p_paths, file_dialog_action);
+}
+
+void AnimationLibraryEditor::load_libraries(const PackedStringArray &p_paths) {
+	_load_files_for_action(p_paths, FILE_DIALOG_ACTION_OPEN_LIBRARY);
+}
+
+void AnimationLibraryEditor::_load_files_for_action(const PackedStringArray &p_paths, FileDialogAction p_action) {
+	ERR_FAIL_NULL(mixer);
 	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
 	bool has_created_action = false;
 	bool show_error_diag = false;
 	List<String> name_list;
 
-	switch (file_dialog_action) {
+	switch (p_action) {
 		case FILE_DIALOG_ACTION_OPEN_LIBRARY: {
 			for (const String &path : p_paths) {
 				const Ref<Resource> res = ResourceLoader::load(path);
@@ -471,7 +480,11 @@ void AnimationLibraryEditor::_load_files(const PackedStringArray &p_paths) {
 	}
 
 	if (show_error_diag) {
-		error_dialog->popup_centered();
+		if (is_visible()) {
+			error_dialog->popup_centered();
+		} else {
+			EditorNode::get_singleton()->show_warning(error_dialog->get_text());
+		}
 	}
 }
 

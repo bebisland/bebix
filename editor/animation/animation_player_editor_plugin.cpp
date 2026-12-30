@@ -42,6 +42,7 @@
 #include "editor/docks/scene_tree_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/file_system/editor_file_system.h"
 #include "editor/gui/editor_file_dialog.h"
 #include "editor/gui/editor_validation_panel.h"
 #include "editor/scene/3d/node_3d_editor_plugin.h" // For onion skinning.
@@ -55,28 +56,35 @@
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 #include "scene/resources/animation.h"
+#include "scene/resources/animation_library.h"
 #include "scene/resources/image_texture.h"
 #include "servers/display/display_server.h"
 #include "servers/rendering/rendering_server.h"
 
 ///////////////////////////////////
 
+static AnimationPlayer *_get_only_animation_player() {
+	Node *edited_scene = EditorNode::get_singleton()->get_edited_scene();
+	if (!edited_scene) {
+		return nullptr;
+	}
+
+	const TypedArray<Node> players = edited_scene->find_children("", "AnimationPlayer");
+	AnimationPlayer *root_player = Object::cast_to<AnimationPlayer>(edited_scene);
+	if (root_player) {
+		return players.is_empty() ? root_player : nullptr;
+	}
+	return players.size() == 1 ? Object::cast_to<AnimationPlayer>(players[0]) : nullptr;
+}
+
 void AnimationPlayerEditor::_find_player() {
 	if (!is_visible() || player) {
 		return;
 	}
 
-	Node *edited_scene = EditorNode::get_singleton()->get_edited_scene();
-
-	if (!edited_scene) {
-		return;
-	}
-
-	TypedArray<Node> players = edited_scene->find_children("", "AnimationPlayer");
-
-	if (players.size() == 1) {
+	if (AnimationPlayer *only_player = _get_only_animation_player()) {
 		// Replicating EditorNode::_plugin_over_edit to ensure an identical setup as when selecting manually.
-		plugin->edit(players.front());
+		plugin->edit(only_player);
 		plugin->make_visible(true);
 	}
 }
@@ -217,6 +225,17 @@ void AnimationPlayerEditor::_notification(int p_what) {
 			ITEM_ICON(TOOL_REMOVE_ANIM, "Remove");
 
 			_update_animation_list_icons();
+		} break;
+
+		case NOTIFICATION_DRAG_BEGIN: {
+			// Route library drops over timeline controls and toolbar buttons to the dock.
+			if (can_drop_data(Point2(), get_viewport()->gui_get_drag_data())) {
+				main_vbox_container->set_mouse_behavior_recursive(MOUSE_BEHAVIOR_DISABLED);
+			}
+		} break;
+
+		case NOTIFICATION_DRAG_END: {
+			main_vbox_container->set_mouse_behavior_recursive(MOUSE_BEHAVIOR_INHERITED);
 		} break;
 
 		case NOTIFICATION_VISIBILITY_CHANGED: {
@@ -1982,6 +2001,41 @@ void AnimationPlayerEditor::_pin_pressed() {
 	SceneTreeDock::get_singleton()->get_tree_editor()->update_tree();
 }
 
+bool AnimationPlayerEditor::can_drop_data(const Point2 &p_point, const Variant &p_data) const {
+	if (p_data.get_type() != Variant::DICTIONARY) {
+		return false;
+	}
+	const Dictionary data = p_data;
+	if (String(data.get("type", "")) != "files" || !data.has("files")) {
+		return false;
+	}
+
+	const PackedStringArray paths = data["files"];
+	for (const String &path : paths) {
+		const String type = EditorFileSystem::get_singleton()->get_file_type(path);
+		if (!ClassDB::is_parent_class(type, AnimationLibrary::get_class_static())) {
+			return false;
+		}
+	}
+	// A collapsed tab may not have resolved the scene's only player yet.
+	return !paths.is_empty() && (player ? fetch_mixer_for_library() != nullptr : _get_only_animation_player() != nullptr);
+}
+
+void AnimationPlayerEditor::drop_data(const Point2 &p_point, const Variant &p_data) {
+	if (!can_drop_data(p_point, p_data)) {
+		return;
+	}
+
+	_find_player();
+	if (!player) {
+		return;
+	}
+
+	const Dictionary data = p_data;
+	library_editor->set_animation_mixer(fetch_mixer_for_library());
+	library_editor->load_libraries(data["files"]);
+}
+
 AnimationMixer *AnimationPlayerEditor::fetch_mixer_for_library() const {
 	if (!original_node) {
 		return nullptr;
@@ -2081,7 +2135,7 @@ AnimationPlayerEditor::AnimationPlayerEditor(AnimationPlayerEditorPlugin *p_plug
 	set_focus_mode(FOCUS_ALL);
 	set_process_shortcut_input(true);
 
-	VBoxContainer *main_vbox_container = memnew(VBoxContainer);
+	main_vbox_container = memnew(VBoxContainer);
 	add_child(main_vbox_container);
 	HBoxContainer *hb = memnew(HBoxContainer);
 	main_vbox_container->add_child(hb);

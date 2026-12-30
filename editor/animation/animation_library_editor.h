@@ -101,6 +101,7 @@ class AnimationLibraryEditor : public AcceptDialog {
 	void _load_library();
 	void _load_file(const String &p_path);
 	void _load_files(const PackedStringArray &p_paths);
+	void _load_files_for_action(const PackedStringArray &p_paths, FileDialogAction p_action);
 
 	void _save_mixer_lib_folding(TreeItem *p_item);
 	Vector<String> _load_mixer_libs_folding();
@@ -121,6 +122,7 @@ protected:
 
 public:
 	void set_animation_mixer(Object *p_mixer);
+	void load_libraries(const PackedStringArray &p_paths);
 	void show_dialog();
 	void update_tree();
 	AnimationLibraryEditor();

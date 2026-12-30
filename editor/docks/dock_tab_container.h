@@ -80,11 +80,15 @@ class DockTabContainer : public TabContainer {
 
 	HashMap<int, int> valid_drop_margins;
 
+	EditorDock *_get_tab_drop_target(const Point2 &p_point, const Variant &p_data) const;
 	void _tab_rmb_clicked(int p_tab_idx);
 	void _tab_clicked();
 
 protected:
 	DockContextPopup *dock_context_popup = nullptr;
+
+	virtual bool _can_drop_data_fw(const Point2 &p_point, const Variant &p_data, Control *p_from_control) const override;
+	virtual void _drop_data_fw(const Point2 &p_point, const Variant &p_data, Control *p_from_control) override;
 
 	void _notification(int p_what);
 

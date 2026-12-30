@@ -119,6 +119,7 @@ protected:
 public:
 	void open();
 	void make_visible();
+	virtual bool accepts_tab_drops() const { return false; }
 	void make_floating(int p_screen = -1);
 	void close();
 	bool is_dock_open() { return is_open; }

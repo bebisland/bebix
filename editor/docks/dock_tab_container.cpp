@@ -210,6 +210,28 @@ EditorDockDragHint::EditorDockDragHint() {
 	dock_drop_highlight->set_border_width_all(Math::round(2 * EDSCALE));
 }
 
+EditorDock *DockTabContainer::_get_tab_drop_target(const Point2 &p_point, const Variant &p_data) const {
+	const int index = get_tab_idx_at_point(p_point);
+	if (index < 0) {
+		return nullptr;
+	}
+	EditorDock *dock = get_dock(index);
+	return dock && dock->accepts_tab_drops() && dock->can_drop_data(Point2(), p_data) ? dock : nullptr;
+}
+
+bool DockTabContainer::_can_drop_data_fw(const Point2 &p_point, const Variant &p_data, Control *p_from_control) const {
+	return _get_tab_drop_target(p_point, p_data) || TabContainer::_can_drop_data_fw(p_point, p_data, p_from_control);
+}
+
+void DockTabContainer::_drop_data_fw(const Point2 &p_point, const Variant &p_data, Control *p_from_control) {
+	if (EditorDock *dock = _get_tab_drop_target(p_point, p_data)) {
+		dock->make_visible();
+		dock->drop_data(Point2(), p_data);
+		return;
+	}
+	TabContainer::_drop_data_fw(p_point, p_data, p_from_control);
+}
+
 void DockTabContainer::_tab_rmb_clicked(int p_tab_idx) {
 	EditorDock *hovered_dock = get_dock(p_tab_idx);
 	if (!hovered_dock) {

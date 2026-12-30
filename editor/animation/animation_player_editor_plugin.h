@@ -42,6 +42,7 @@
 
 class AnimationPlayerEditorPlugin;
 class ImageTexture;
+class VBoxContainer;
 
 class AnimationPlayerEditor : public EditorDock {
 	GDCLASS(AnimationPlayerEditor, EditorDock);
@@ -120,6 +121,7 @@ class AnimationPlayerEditor : public EditorDock {
 	ConfirmationDialog *delete_dialog = nullptr;
 
 	AnimationLibraryEditor *library_editor = nullptr;
+	VBoxContainer *main_vbox_container = nullptr;
 
 	struct BlendEditor {
 		AcceptDialog *dialog = nullptr;
@@ -256,6 +258,9 @@ public:
 	AnimationMixer *get_editing_node() const;
 	AnimationPlayer *get_player() const;
 	AnimationMixer *fetch_mixer_for_library() const;
+	virtual bool accepts_tab_drops() const override { return true; }
+	virtual bool can_drop_data(const Point2 &p_point, const Variant &p_data) const override;
+	virtual void drop_data(const Point2 &p_point, const Variant &p_data) override;
 	Node *get_cached_root_node() const;
 
 	static AnimationPlayerEditor *get_singleton() { return singleton; }
