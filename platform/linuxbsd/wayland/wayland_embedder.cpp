@@ -2478,7 +2478,10 @@ WaylandEmbedder::MessageStatus WaylandEmbedder::handle_event(uint32_t p_global_i
 
 			bool client_pointed = client->local_ids.has(global_seat_data->pointed_surface_id);
 
-			if (button != BTN_LEFT || state != WL_POINTER_BUTTON_STATE_RELEASED) {
+			// Freelook needs keyboard focus while the right button is held.
+			const bool left_release = button == BTN_LEFT && state == WL_POINTER_BUTTON_STATE_RELEASED;
+			const bool right_press = button == BTN_RIGHT && state == WL_POINTER_BUTTON_STATE_PRESSED;
+			if (!left_release && !right_press) {
 				return client_pointed ? MessageStatus::UNHANDLED : MessageStatus::HANDLED;
 			}
 
