@@ -561,6 +561,11 @@ void EditorFileSystem::_thread_func(void *_userdata) {
 }
 
 bool EditorFileSystem::_is_test_for_reimport_needed(const String &p_path, uint64_t p_last_modification_time, uint64_t p_modification_time, uint64_t p_last_import_modification_time, uint64_t p_import_modification_time, const Vector<String> &p_import_dest_paths) {
+	// An interrupted first import can leave the source timestamp in the cache
+	// with both import timestamps zero. There is no usable remap in that case.
+	if (p_import_modification_time == 0) {
+		return true;
+	}
 	// The idea here is to trust the cache. If the last modification times in the cache correspond
 	// to the last modification times of the files on disk, it means the files have not changed since
 	// the last import, and the files in .godot/imported (p_import_dest_paths) should all be valid.
@@ -975,12 +980,14 @@ bool EditorFileSystem::_update_scan_actions() {
 
 				bool need_reimport = _test_for_reimport(full_path, ia.dir->files[idx]->import_md5);
 				if (need_reimport) {
-					// Must reimport.
-					reimports.push_back(full_path);
+					// A queued request may also carry advanced scene settings.
+					if (!pending_reimports.has(full_path)) {
+						reimports.push_back(full_path);
+					}
 					Vector<String> dependencies = _get_dependencies(full_path);
 					for (const String &dep : dependencies) {
 						const String &dependency_path = dep.contains("::") ? dep.get_slice("::", 0) : dep;
-						if (_can_import_file(dep)) {
+						if (_can_import_file(dep) && !pending_reimports.has(dependency_path)) {
 							reimports.push_back(dependency_path);
 						}
 					}
@@ -3442,6 +3449,57 @@ struct EditorFileSystem::BackgroundImport {
 		memdelete(progress);
 	}
 };
+
+void EditorFileSystem::prepare_imports_for_move(const Vector<String> &p_paths) {
+	if (!background_import) {
+		return;
+	}
+	BackgroundImport &batch = *background_import;
+	// The current batch only owns the active workers. Preserve the rest of
+	// the import list too, since it still refers to the old paths.
+	HashSet<String> moved;
+	for (const String &path : p_paths) {
+		moved.insert(path);
+	}
+	for (int i = batch.next; i < batch.files.size(); i++) {
+		const String &path = batch.files[i].path;
+		if (moved.has(path)) {
+			_queue_reimports({ path });
+		}
+	}
+	// Stop readers before renaming the source. Queue first so a failed rename
+	// still retries at the original path.
+	bool join = false;
+	for (ImportJob *job : batch.jobs) {
+		if (moved.has(job->path)) {
+			if (job->preparation.is_valid()) {
+				job->preparation->cancel();
+			}
+			_queue_reimports({ job->path });
+			join = true;
+		}
+	}
+	if (join) {
+		batch.join();
+	}
+	if (!batch.scene_settings.importer.is_empty()) {
+		const String &path = batch.files[0].path;
+		if (moved.has(path) && !pending_scene_reimports.has(path)) {
+			reimport_scene_async(path, batch.scene_settings.importer, batch.scene_settings.options);
+		}
+	}
+}
+
+void EditorFileSystem::remap_pending_import(const String &p_from, const String &p_to) {
+	if (pending_reimports.erase(p_from)) {
+		pending_reimports.insert(p_to);
+	}
+	if (pending_scene_reimports.has(p_from)) {
+		const SceneReimport settings = pending_scene_reimports[p_from];
+		pending_scene_reimports.erase(p_from);
+		pending_scene_reimports[p_to] = settings;
+	}
+}
 
 void EditorFileSystem::reimport_files_async(const Vector<String> &p_files) {
 	if (p_files.is_empty()) {

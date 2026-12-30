@@ -1830,7 +1830,18 @@ Error EditorNode::load_resource(const String &p_resource, bool p_ignore_broken_d
 		OS::get_singleton()->shell_open(ProjectSettings::get_singleton()->globalize_path(p_resource));
 		return OK;
 	}
-	ERR_FAIL_COND_V(res.is_null(), ERR_CANT_OPEN);
+	if (res.is_null() && FileAccess::exists(p_resource) && !FileAccess::exists(p_resource + ".import") &&
+			ResourceFormatImporter::get_singleton()->get_importer_by_file(p_resource).is_valid()) {
+		// The dock and Quick Open can expose a source before its first import,
+		// including the gap between a move and the next background batch.
+		EditorFileSystem *fs = EditorFileSystem::get_singleton();
+		if (!fs->is_importing() && !fs->is_scanning()) {
+			fs->scan_changes();
+		}
+		show_warning(TTR("Wait for the import to finish before opening this file."));
+		return ERR_BUSY;
+	}
+	ERR_FAIL_COND_V_MSG(res.is_null(), ERR_CANT_OPEN, vformat("Cannot open resource '%s'.", p_resource));
 
 	if (!p_ignore_broken_deps && !dependency_errors.is_empty()) {
 		dependency_error->show(p_resource, dependency_errors);

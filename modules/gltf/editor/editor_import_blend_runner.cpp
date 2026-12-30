@@ -30,6 +30,7 @@
 
 #include "editor_import_blend_runner.h"
 
+#include "core/io/file_access.h"
 #include "core/io/http_client.h"
 #include "core/io/xml_parser.h"
 #include "core/object/callable_mp.h"
@@ -266,17 +267,17 @@ bool BlenderImportSession::is_running() {
 }
 
 Error BlenderImportSession::do_import(const Dictionary &p_options) {
-	if (cancelled.is_set()) {
+	if (cancelled.is_set() || !FileAccess::exists(p_options["path"])) {
 		return ERR_SKIP;
 	}
 	if (rpc_port != 0) {
 		const Error err = do_import_rpc(p_options);
-		if (err == OK || err == ERR_QUERY_FAILED) {
+		if (err == OK || err == ERR_QUERY_FAILED || err == ERR_SKIP) {
 			return err;
 		}
 		// A slow startup or a temporary connection failure should not change editor settings.
 		stop();
-		if (cancelled.is_set()) {
+		if (cancelled.is_set() || !FileAccess::exists(p_options["path"])) {
 			return ERR_SKIP;
 		}
 		WARN_PRINT("Blender RPC unavailable. Retrying this import directly.");
@@ -319,6 +320,9 @@ Error BlenderImportSession::do_import_rpc(const Dictionary &p_options) {
 	// Connect to RPC server.
 	Ref<HTTPClient> client = HTTPClient::create();
 	HTTPClient::Status status = connect_blender_rpc(client, 15000000);
+	if (cancelled.is_set() || !FileAccess::exists(p_options["path"])) {
+		return ERR_SKIP;
+	}
 	if (status != HTTPClient::STATUS_CONNECTED) {
 		return ERR_CONNECTION_ERROR;
 	}
@@ -429,7 +433,7 @@ Ref<BlenderImportSession> EditorImportBlendRunner::acquire_session() {
 	ERR_FAIL_COND_V_MSG(session.is_valid() && session->get_reference_count() > 1, Ref<BlenderImportSession>(), "A Blender conversion is already running.");
 	kill_timer->stop();
 	const String path = EDITOR_GET("filesystem/import/blender/blender_path");
-	if (session.is_null() || session->blender_path != path) {
+	if (session.is_null() || session->is_cancelled() || session->blender_path != path) {
 		session = Ref<BlenderImportSession>(memnew(BlenderImportSession(path, EDITOR_GET("filesystem/import/blender/rpc_port"))));
 	}
 	return session;

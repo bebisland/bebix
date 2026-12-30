@@ -1415,6 +1415,9 @@ void FileSystemDock::_select_file(const String &p_path, bool p_select_in_favorit
 	if (fpath.ends_with("/")) {
 		// Ignore a directory.
 	} else if (fpath != "Favorites") {
+		if (!FileAccess::exists(fpath)) {
+			return;
+		}
 		if (FileAccess::exists(fpath + ".import")) {
 			Ref<ConfigFile> config;
 			config.instantiate();
@@ -1658,6 +1661,7 @@ void FileSystemDock::_try_move_item(const FileOrFolder &p_item, const String &p_
 
 	Ref<DirAccess> da = DirAccess::create(DirAccess::ACCESS_RESOURCES);
 	print_verbose("Moving " + old_path + " -> " + new_path);
+	EditorFileSystem::get_singleton()->prepare_imports_for_move(file_changed_paths);
 	Error err = da->rename(old_path, new_path);
 	if (err == OK) {
 		// Move/Rename any corresponding import settings too.
@@ -1694,6 +1698,7 @@ void FileSystemDock::_try_move_item(const FileOrFolder &p_item, const String &p_
 		for (int i = 0; i < file_changed_paths.size(); ++i) {
 			p_file_renames[file_changed_paths[i]] = file_changed_paths[i].replace_first(old_path, new_path);
 			print_verbose("  Remap: " + file_changed_paths[i] + " -> " + p_file_renames[file_changed_paths[i]]);
+			EditorFileSystem::get_singleton()->remap_pending_import(file_changed_paths[i], p_file_renames[file_changed_paths[i]]);
 			emit_signal(SNAME("files_moved"), file_changed_paths[i], p_file_renames[file_changed_paths[i]]);
 		}
 		for (int i = 0; i < folder_changed_paths.size(); ++i) {

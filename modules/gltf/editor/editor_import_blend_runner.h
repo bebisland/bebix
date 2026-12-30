@@ -53,6 +53,7 @@ public:
 	int blender_minor_version = -1;
 
 	bool is_running();
+	bool is_cancelled() const { return cancelled.is_set(); }
 	void cancel() { cancelled.set(); }
 	void stop();
 	Error do_import(const Dictionary &p_options);

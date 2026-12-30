@@ -406,6 +406,8 @@ public:
 	EditorFileSystemDirectory *get_filesystem();
 	bool is_scanning() const;
 	bool is_importing() const { return importing; }
+	void prepare_imports_for_move(const Vector<String> &p_paths);
+	void remap_pending_import(const String &p_from, const String &p_to);
 	bool is_importing_in_background() const { return background_import != nullptr; }
 	bool doing_first_scan() const { return first_scan; }
 	float get_scanning_progress() const;
