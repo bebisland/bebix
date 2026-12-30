@@ -1252,7 +1252,7 @@ if env["ninja"]:
     env["NINJA_FILE_NAME"] = env["ninja_file"]
     env["NINJA_DISABLE_AUTO_RUN"] = not env["ninja_auto_run"]
     if env["bebix_ninja"]:
-        # build.sh launches Ninja with the same PATH. Avoid embedding the
+        # build.py launches Ninja with the same PATH. Avoid embedding the
         # entire shell search path in every compiler command's signature.
         env["ENV"]["PATH"] = os.environ["PATH"]
         env["NINJA_DIR"] = "#.ninja/" + env["ninja_file"]

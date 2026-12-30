@@ -38,7 +38,7 @@ install those:
 now do the thing:
 
 ```sh
-./bebix/build.sh
+./build
 ```
 
 - profiles live in `bebix/profiles/`.

@@ -1,4 +1,4 @@
-"""Ninja integration for bebix/build.sh. Run from the project root."""
+"""Ninja integration for bebix/build.py. Run from the project root."""
 
 import hashlib
 import os
@@ -108,7 +108,7 @@ def graph_key(args):
                 continue
             path = os.path.join(root, name)
             add(path)
-            if name in ("SCsub", "SConstruct", "build.sh") or name.endswith(".py"):
+            if name in ("SCsub", "SConstruct") or name.endswith(".py"):
                 digest.update(Path(path).read_bytes())
     return digest.hexdigest()
 
