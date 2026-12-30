@@ -111,8 +111,30 @@ private:
 	BitField<MouseButtonMask> mouse_button_mask = MouseButtonMask::NONE;
 
 	RBSet<Key> key_label_pressed;
-	RBSet<Key> physical_keys_pressed;
-	RBSet<Key> keys_pressed;
+	struct KeyState {
+		struct Frames {
+			uint64_t process = UINT64_MAX;
+			uint64_t physics = UINT64_MAX;
+
+			void record();
+			bool is_current() const;
+		};
+
+		struct Transitions {
+			Frames pressed;
+			Frames released;
+		};
+
+		RBSet<Key> pressed;
+		HashMap<Key, Transitions> transitions;
+
+		void update(Key p_keycode, bool p_pressed);
+		void release_all();
+		bool just_changed(Key p_keycode, bool p_pressed, bool p_legacy) const;
+	};
+
+	KeyState keys;
+	KeyState physical_keys;
 	RBSet<JoyButton> joy_buttons_pressed;
 	RBMap<JoyAxis, float> _joy_axis;
 	//RBMap<StringName,int> custom_action_press;
@@ -372,7 +394,11 @@ public:
 	bool is_anything_pressed() const;
 	bool is_any_key_pressed() const;
 	bool is_key_pressed(Key p_keycode) const;
+	bool is_key_just_pressed(Key p_keycode) const;
+	bool is_key_just_released(Key p_keycode) const;
 	bool is_physical_key_pressed(Key p_keycode) const;
+	bool is_physical_key_just_pressed(Key p_keycode) const;
+	bool is_physical_key_just_released(Key p_keycode) const;
 	bool is_key_label_pressed(Key p_keycode) const;
 	bool is_mouse_button_pressed(MouseButton p_button) const;
 	bool is_joy_button_pressed(int p_device, JoyButton p_button) const;

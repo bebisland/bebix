@@ -128,7 +128,11 @@ void Input::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("is_anything_pressed"), &Input::is_anything_pressed);
 	ClassDB::bind_method(D_METHOD("is_key_pressed", "keycode"), &Input::is_key_pressed);
+	ClassDB::bind_method(D_METHOD("is_key_just_pressed", "keycode"), &Input::is_key_just_pressed);
+	ClassDB::bind_method(D_METHOD("is_key_just_released", "keycode"), &Input::is_key_just_released);
 	ClassDB::bind_method(D_METHOD("is_physical_key_pressed", "keycode"), &Input::is_physical_key_pressed);
+	ClassDB::bind_method(D_METHOD("is_physical_key_just_pressed", "keycode"), &Input::is_physical_key_just_pressed);
+	ClassDB::bind_method(D_METHOD("is_physical_key_just_released", "keycode"), &Input::is_physical_key_just_released);
 	ClassDB::bind_method(D_METHOD("is_key_label_pressed", "keycode"), &Input::is_key_label_pressed);
 	ClassDB::bind_method(D_METHOD("is_mouse_button_pressed", "button"), &Input::is_mouse_button_pressed);
 	ClassDB::bind_method(D_METHOD("is_joy_button_pressed", "device", "button"), &Input::is_joy_button_pressed);
@@ -323,7 +327,7 @@ bool Input::is_anything_pressed() const {
 		return false;
 	}
 
-	if (!keys_pressed.is_empty() || !joy_buttons_pressed.is_empty() || !mouse_button_mask.is_empty()) {
+	if (!keys.pressed.is_empty() || !joy_buttons_pressed.is_empty() || !mouse_button_mask.is_empty()) {
 		return true;
 	}
 
@@ -343,7 +347,46 @@ bool Input::is_any_key_pressed() const {
 		return false;
 	}
 
-	return !keys_pressed.is_empty();
+	return !keys.pressed.is_empty();
+}
+
+void Input::KeyState::Frames::record() {
+	// Match action events, which are visible to the next physics tick.
+	process = Engine::get_singleton()->get_process_frames();
+	physics = Engine::get_singleton()->get_physics_frames() + 1;
+}
+
+bool Input::KeyState::Frames::is_current() const {
+	const Engine *engine = Engine::get_singleton();
+	return engine->is_in_physics_frame() ? physics == engine->get_physics_frames() : process == engine->get_process_frames();
+}
+
+void Input::KeyState::update(Key p_keycode, bool p_pressed) {
+	if (p_keycode == Key::NONE || pressed.has(p_keycode) == p_pressed) {
+		return;
+	}
+	if (p_pressed) {
+		pressed.insert(p_keycode);
+		transitions[p_keycode].pressed.record();
+	} else {
+		pressed.erase(p_keycode);
+		transitions[p_keycode].released.record();
+	}
+}
+
+void Input::KeyState::release_all() {
+	for (Key key : pressed) {
+		transitions[key].released.record();
+	}
+	pressed.clear();
+}
+
+bool Input::KeyState::just_changed(Key p_keycode, bool p_pressed, bool p_legacy) const {
+	const Transitions *frames = transitions.getptr(p_keycode);
+	if (!frames || (p_legacy && pressed.has(p_keycode) != p_pressed)) {
+		return false;
+	}
+	return (p_pressed ? frames->pressed : frames->released).is_current();
 }
 
 bool Input::is_key_pressed(Key p_keycode) const {
@@ -353,7 +396,19 @@ bool Input::is_key_pressed(Key p_keycode) const {
 		return false;
 	}
 
-	return keys_pressed.has(p_keycode);
+	return keys.pressed.has(p_keycode);
+}
+
+bool Input::is_key_just_pressed(Key p_keycode) const {
+	_THREAD_SAFE_METHOD_
+
+	return !disable_input && keys.just_changed(p_keycode, true, legacy_just_pressed_behavior);
+}
+
+bool Input::is_key_just_released(Key p_keycode) const {
+	_THREAD_SAFE_METHOD_
+
+	return !disable_input && keys.just_changed(p_keycode, false, legacy_just_pressed_behavior);
 }
 
 bool Input::is_physical_key_pressed(Key p_keycode) const {
@@ -363,7 +418,19 @@ bool Input::is_physical_key_pressed(Key p_keycode) const {
 		return false;
 	}
 
-	return physical_keys_pressed.has(p_keycode);
+	return physical_keys.pressed.has(p_keycode);
+}
+
+bool Input::is_physical_key_just_pressed(Key p_keycode) const {
+	_THREAD_SAFE_METHOD_
+
+	return !disable_input && physical_keys.just_changed(p_keycode, true, legacy_just_pressed_behavior);
+}
+
+bool Input::is_physical_key_just_released(Key p_keycode) const {
+	_THREAD_SAFE_METHOD_
+
+	return !disable_input && physical_keys.just_changed(p_keycode, false, legacy_just_pressed_behavior);
 }
 
 bool Input::is_key_label_pressed(Key p_keycode) const {
@@ -889,19 +956,9 @@ void Input::_parse_input_event_impl(const Ref<InputEvent> &p_event, bool p_is_em
 	//   require additional handling by this class.
 
 	Ref<InputEventKey> k = p_event;
-	if (k.is_valid() && !k->is_echo() && k->get_keycode() != Key::NONE) {
-		if (k->is_pressed()) {
-			keys_pressed.insert(k->get_keycode());
-		} else {
-			keys_pressed.erase(k->get_keycode());
-		}
-	}
-	if (k.is_valid() && !k->is_echo() && k->get_physical_keycode() != Key::NONE) {
-		if (k->is_pressed()) {
-			physical_keys_pressed.insert(k->get_physical_keycode());
-		} else {
-			physical_keys_pressed.erase(k->get_physical_keycode());
-		}
+	if (k.is_valid() && !k->is_echo()) {
+		keys.update(k->get_keycode(), k->is_pressed());
+		physical_keys.update(k->get_physical_keycode(), k->is_pressed());
 	}
 	if (k.is_valid() && !k->is_echo() && k->get_key_label() != Key::NONE) {
 		if (k->is_pressed()) {
@@ -1707,8 +1764,8 @@ void Input::release_pressed_events() {
 
 	flush_buffered_events(); // this is needed to release actions strengths
 
-	keys_pressed.clear();
-	physical_keys_pressed.clear();
+	keys.release_all();
+	physical_keys.release_all();
 	key_label_pressed.clear();
 	if (ignore_joypad_on_unfocused_application) {
 		joy_buttons_pressed.clear();

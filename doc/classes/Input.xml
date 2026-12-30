@@ -499,6 +499,22 @@
 				Unlike [method get_joy_vibration_strength] and [method get_joy_vibration_duration], this method returns [code]false[/code] after the joypad's vibration runs out.
 			</description>
 		</method>
+		<method name="is_key_just_pressed" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="keycode" type="int" enum="Key" />
+			<description>
+				Returns [code]true[/code] if [param keycode] was pressed during the current frame or physics tick. Like [method is_key_pressed], this uses the current keyboard layout.
+				Key repeat events are ignored. To check whether the key is currently held down, use [method is_key_pressed].
+			</description>
+		</method>
+		<method name="is_key_just_released" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="keycode" type="int" enum="Key" />
+			<description>
+				Returns [code]true[/code] if [param keycode] was released during the current frame or physics tick. Like [method is_key_pressed], this uses the current keyboard layout.
+				Key repeat events are ignored. To check whether the key is currently held down, use [method is_key_pressed].
+			</description>
+		</method>
 		<method name="is_key_label_pressed" qualifiers="const">
 			<return type="bool" />
 			<param index="0" name="keycode" type="int" enum="Key" />
@@ -571,6 +587,22 @@
 				}
 				[/csharp]
 				[/codeblocks]
+			</description>
+		</method>
+		<method name="is_physical_key_just_pressed" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="keycode" type="int" enum="Key" />
+			<description>
+				Returns [code]true[/code] if [param keycode] was pressed during the current frame or physics tick. Like [method is_physical_key_pressed], this uses the physical position on a 101/102-key US QWERTY keyboard.
+				Key repeat events are ignored. To check whether the key is currently held down, use [method is_physical_key_pressed].
+			</description>
+		</method>
+		<method name="is_physical_key_just_released" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="keycode" type="int" enum="Key" />
+			<description>
+				Returns [code]true[/code] if [param keycode] was released during the current frame or physics tick. Like [method is_physical_key_pressed], this uses the physical position on a 101/102-key US QWERTY keyboard.
+				Key repeat events are ignored. To check whether the key is currently held down, use [method is_physical_key_pressed].
 			</description>
 		</method>
 		<method name="is_physical_key_pressed" qualifiers="const">
