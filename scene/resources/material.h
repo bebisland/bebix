@@ -751,6 +751,8 @@ public:
 	void set_depth_test(DepthTest p_func);
 	DepthTest get_depth_test() const;
 
+	void reset_state() override;
+
 	void set_cull_mode(CullMode p_mode);
 	CullMode get_cull_mode() const;
 

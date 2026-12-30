@@ -46,6 +46,7 @@
 #include "editor/themes/editor_scale.h"
 #include "main/main.h"
 #include "scene/gui/line_edit.h"
+#include "scene/resources/material.h"
 #include "servers/display/display_server.h"
 
 #ifdef WINDOWS_ENABLED
@@ -433,6 +434,15 @@ Node *EditorSceneFormatImporterBlend::import_scene(const String &p_path, uint32_
 		}
 		return nullptr;
 	}
+	// Blender exports materials as double-sided by default.
+	if (!p_options.has("blender/materials/use_blender_culling") || !bool(p_options["blender/materials/use_blender_culling"])) {
+		for (const Ref<Material> &material : state->get_materials()) {
+			Ref<BaseMaterial3D> base_material = material;
+			if (base_material.is_valid()) {
+				base_material->set_cull_mode(BaseMaterial3D::CULL_BACK);
+			}
+		}
+	}
 	ERR_FAIL_COND_V(!p_options.has("animation/fps"), nullptr);
 
 #ifndef DISABLE_DEPRECATED
@@ -485,6 +495,7 @@ void EditorSceneFormatImporterBlend::get_import_options(const String &p_path, Li
 	ADD_OPTION_ENUM("blender/meshes/skins", "None,4 Influences (Compatible),All Influences", BLEND_BONE_INFLUENCES_ALL);
 	ADD_OPTION_BOOL("blender/meshes/export_bones_deforming_mesh_only", false);
 	ADD_OPTION_BOOL("blender/materials/unpack_enabled", false);
+	ADD_OPTION_BOOL("blender/materials/use_blender_culling", false);
 	ADD_OPTION_ENUM("blender/materials/export_materials", "Placeholder,Export,Named Placeholder", BLEND_MATERIAL_EXPORT_EXPORT);
 	ADD_OPTION_BOOL("blender/animation/limit_playback", true);
 	ADD_OPTION_BOOL("blender/animation/always_sample", true);

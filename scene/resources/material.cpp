@@ -2470,6 +2470,13 @@ BaseMaterial3D::DepthTest BaseMaterial3D::get_depth_test() const {
 	return depth_test;
 }
 
+void BaseMaterial3D::reset_state() {
+	// Default values are omitted when saving. A reused material must not keep
+	// its previous cull mode when the new resource uses the default.
+	set_cull_mode(CULL_BACK);
+	Material::reset_state();
+}
+
 void BaseMaterial3D::set_cull_mode(CullMode p_mode) {
 	if (cull_mode == p_mode) {
 		return;

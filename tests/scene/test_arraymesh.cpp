@@ -34,9 +34,13 @@ TEST_FORCE_LINK(test_arraymesh)
 
 #ifndef _3D_DISABLED
 
+#include "core/io/resource_loader.h"
+#include "core/io/resource_saver.h"
 #include "scene/resources/3d/primitive_meshes.h"
+#include "scene/resources/material.h"
 #include "scene/resources/mesh.h"
 #include "servers/rendering/rendering_server.h"
+#include "tests/test_utils.h"
 
 namespace TestArrayMesh {
 
@@ -266,6 +270,34 @@ TEST_CASE("[SceneTree][ArrayMesh] Surface metadata tests.") {
 		CHECK(mesh->surface_get_material(0) == mat);
 		mesh->surface_set_material(1, mat);
 		CHECK(mesh->surface_get_material(1) == mat);
+	}
+
+	SUBCASE("Reloading embedded materials restores default and explicit cull modes.") {
+		Ref<StandardMaterial3D> back;
+		back.instantiate();
+		Ref<StandardMaterial3D> disabled;
+		disabled.instantiate();
+		disabled->set_cull_mode(BaseMaterial3D::CULL_DISABLED);
+		mesh->surface_set_material(0, back);
+		mesh->surface_set_material(1, disabled);
+
+		const String path = TestUtils::get_temp_path("embedded_materials.res");
+		REQUIRE(ResourceSaver::save(mesh, path) == OK);
+		Ref<ArrayMesh> cached = ResourceLoader::load(path);
+		REQUIRE(cached.is_valid());
+		Ref<BaseMaterial3D> first = cached->surface_get_material(0);
+		Ref<BaseMaterial3D> second = cached->surface_get_material(1);
+		REQUIRE(first.is_valid());
+		REQUIRE(second.is_valid());
+		first->set_cull_mode(BaseMaterial3D::CULL_DISABLED);
+		second->set_cull_mode(BaseMaterial3D::CULL_BACK);
+
+		Ref<ArrayMesh> reloaded = ResourceLoader::load(path, "", ResourceFormatLoader::CACHE_MODE_REPLACE);
+		REQUIRE(reloaded.is_valid());
+		CHECK(reloaded->surface_get_material(0) == first);
+		CHECK(reloaded->surface_get_material(1) == second);
+		CHECK(first->get_cull_mode() == BaseMaterial3D::CULL_BACK);
+		CHECK(second->get_cull_mode() == BaseMaterial3D::CULL_DISABLED);
 	}
 
 	SUBCASE("Set same material multiple times doesn't change material of surface.") {
