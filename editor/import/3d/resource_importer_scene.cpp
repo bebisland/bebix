@@ -40,6 +40,7 @@
 #include "editor/editor_node.h"
 #include "editor/file_system/editor_file_system.h"
 #include "editor/import/3d/scene_import_settings.h"
+#include "editor/scene/3d/bone_map_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/3d/importer_mesh_instance_3d.h"
 #include "scene/3d/mesh_instance_3d.h"
@@ -253,9 +254,9 @@ String ResourceImporterScene::get_importer_name() const {
 	// For compatibility with 4.2 and earlier we need to keep the "scene" and "animation_library" names.
 	// However this is arbitrary so for new import types we can use any string.
 	if (_scene_import_type == "PackedScene") {
-		return "scene";
+		return humanoid ? "humanoid" : "scene";
 	} else if (_scene_import_type == "AnimationLibrary") {
-		return "animation_library";
+		return humanoid ? "humanoid_animation_library" : "animation_library";
 	}
 	return _scene_import_type;
 }
@@ -263,7 +264,9 @@ String ResourceImporterScene::get_importer_name() const {
 String ResourceImporterScene::get_visible_name() const {
 	// This is displayed on the UI. Friendly names here are nice but not vital, so fall back to the type.
 	if (_scene_import_type == "PackedScene") {
-		return "Scene";
+		return humanoid ? "Humanoid" : "Scene";
+	} else if (humanoid && _scene_import_type == "AnimationLibrary") {
+		return "Humanoid Animation Library";
 	} else if (_scene_import_type == "ArrayMesh") {
 		return "Single Mesh";
 	}
@@ -3261,6 +3264,38 @@ void ResourceImporterScene::_optimize_track_usage(AnimationPlayer *p_player, Ani
 	}
 }
 
+void ResourceImporterScene::setup_humanoid_maps(Node *p_scene, Dictionary &r_subresources) const {
+	if (!humanoid) {
+		return;
+	}
+
+	TypedArray<Node> skeletons = p_scene->find_children("*", "Skeleton3D", true, false);
+	if (Object::cast_to<Skeleton3D>(p_scene)) {
+		skeletons.push_back(p_scene);
+	}
+	Dictionary nodes = r_subresources.get("nodes", Dictionary());
+	for (int i = 0; i < skeletons.size(); i++) {
+		Skeleton3D *skeleton = Object::cast_to<Skeleton3D>(skeletons[i]);
+		const String id = skeleton->get_meta("import_id", "PATH:" + String(p_scene->get_path_to(skeleton)));
+		Dictionary settings = nodes.get(id, Dictionary());
+		Ref<BoneMap> map = settings.get("retarget/bone_map", Variant());
+		if (map.is_valid() && Object::cast_to<SkeletonProfileHumanoid>(map->get_profile().ptr())) {
+			continue; // Keep manual corrections across reimports.
+		}
+
+		map.instantiate();
+		Ref<SkeletonProfileHumanoid> profile;
+		profile.instantiate();
+		map->set_profile(profile);
+		BoneMapper::auto_mapping_process(skeleton, map);
+		settings["retarget/bone_map"] = map;
+		nodes[id] = settings;
+	}
+	if (!nodes.is_empty()) {
+		r_subresources["nodes"] = nodes;
+	}
+}
+
 Node *ResourceImporterScene::pre_import(const String &p_source_file, const HashMap<StringName, Variant> &p_options) {
 	Ref<EditorSceneFormatImporter> importer;
 	String ext = p_source_file.get_extension().to_lower();
@@ -3479,6 +3514,7 @@ Error ResourceImporterScene::import(ResourceUID::ID p_source_id, const String &p
 	List<Pair<NodePath, Node *>> node_renames;
 
 	_pre_fix_node(scene, scene, collision_map, &occluder_arrays, node_renames, p_options);
+	setup_humanoid_maps(scene, subresources);
 
 	for (int i = 0; i < post_importer_plugins.size(); i++) {
 		post_importer_plugins.write[i]->pre_process(scene, p_options);
@@ -3679,11 +3715,11 @@ bool ResourceImporterScene::has_advanced_options() const {
 }
 
 void ResourceImporterScene::show_advanced_options(const String &p_path) {
-	SceneImportSettingsDialog::get_singleton()->open_settings(p_path, _scene_import_type);
+	SceneImportSettingsDialog::get_singleton()->open_settings(p_path, _scene_import_type, get_importer_name());
 }
 
-ResourceImporterScene::ResourceImporterScene(const String &p_scene_import_type) {
-	_scene_import_type = p_scene_import_type;
+ResourceImporterScene::ResourceImporterScene(const String &p_scene_import_type, bool p_humanoid) :
+		_scene_import_type(p_scene_import_type), humanoid(p_humanoid) {
 }
 
 void ResourceImporterScene::add_scene_importer(Ref<EditorSceneFormatImporter> p_importer, bool p_first_priority) {

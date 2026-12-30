@@ -39,6 +39,7 @@
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/file_system/editor_file_system.h"
+#include "editor/import/3d/resource_importer_scene.h"
 #include "editor/inspector/editor_resource_preview.h"
 #include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_settings.h"
@@ -109,6 +110,21 @@ public:
 
 ImportDock *ImportDock::singleton = nullptr;
 
+struct ImportDockImporterSort {
+	static int priority(const String &p_name) {
+		if (p_name == "humanoid") {
+			return 0;
+		}
+		return p_name == "humanoid_animation_library" ? 1 : 2;
+	}
+
+	bool operator()(const Pair<String, String> &p_left, const Pair<String, String> &p_right) const {
+		const int left = priority(p_left.second);
+		const int right = priority(p_right.second);
+		return left == right ? p_left < p_right : left < right;
+	}
+};
+
 void ImportDock::set_edit_path(const String &p_path) {
 	Ref<ConfigFile> config;
 	config.instantiate();
@@ -144,7 +160,7 @@ void ImportDock::set_edit_path(const String &p_path) {
 		importer_names.push_back(Pair<String, String>(E->get_visible_name(), E->get_importer_name()));
 	}
 
-	importer_names.sort_custom<PairSort<String, String>>();
+	importer_names.sort_custom<ImportDockImporterSort>();
 
 	import_as->clear();
 
@@ -344,7 +360,7 @@ void ImportDock::set_edit_multiple_paths(const Vector<String> &p_paths) {
 		importer_names.push_back(Pair<String, String>(E->get_visible_name(), E->get_importer_name()));
 	}
 
-	importer_names.sort_custom<PairSort<String, String>>();
+	importer_names.sort_custom<ImportDockImporterSort>();
 
 	import_as->clear();
 
@@ -602,6 +618,12 @@ void ImportDock::_reimport_attempt() {
 
 		String imported_with = config->get_value("remap", "importer");
 		if (imported_with != importer_name && imported_with != "keep" && imported_with != "skip") {
+			// Switching a scene preset without changing its output type keeps existing instances valid.
+			Ref<ResourceImporterScene> scene_importer = params->importer;
+			const Ref<ResourceImporterScene> previous = ResourceFormatImporter::get_singleton()->get_importer_by_name(imported_with);
+			if (scene_importer.is_valid() && previous.is_valid() && scene_importer->get_resource_type() == previous->get_resource_type()) {
+				continue;
+			}
 			Ref<Resource> resource = ResourceLoader::load(params->paths[i]);
 			if (resource.is_valid()) {
 				need_cleanup.push_back(params->paths[i]);
@@ -682,10 +704,13 @@ void ImportDock::_reimport() {
 		if (params->importer.is_valid()) {
 			String importer_name = params->importer->get_importer_name();
 
-			if (params->checking && config->get_value("remap", "importer") == params->importer->get_importer_name()) {
-				//update only what is edited (checkboxes) if the importer is the same
+			const Ref<ResourceImporterScene> scene_importer = params->importer;
+			const bool humanoid = scene_importer.is_valid() && scene_importer->is_humanoid();
+			if (params->checking && (humanoid || config->get_value("remap", "importer") == importer_name)) {
+				// Keep each model's own skeleton paths and mappings when applying a preset in bulk.
+				config->set_value("remap", "importer", importer_name);
 				for (const PropertyInfo &E : params->properties) {
-					if (params->checked.has(E.name)) {
+					if (params->checked.has(E.name) && !(humanoid && E.name == SNAME("_subresources"))) {
 						config->set_value("params", E.name, params->values[E.name]);
 					}
 				}

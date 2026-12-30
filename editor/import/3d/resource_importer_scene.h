@@ -239,6 +239,7 @@ class ResourceImporterScene : public ResourceImporter {
 	void _optimize_track_usage(AnimationPlayer *p_player, AnimationImportTracks *p_track_actions);
 
 	String _scene_import_type = "PackedScene";
+	bool humanoid = false;
 
 public:
 	static constexpr int TEXTURES_USE_RELATIVE_FILES = 4;
@@ -254,6 +255,10 @@ public:
 	static void get_scene_importer_extensions(List<String> *p_extensions);
 
 	static void clean_up_importer_plugins();
+
+	bool is_humanoid() const { return humanoid; }
+	void set_humanoid(bool p_humanoid) { humanoid = p_humanoid; }
+	void setup_humanoid_maps(Node *p_scene, Dictionary &r_subresources) const;
 
 	String get_scene_import_type() const { return _scene_import_type; }
 	void set_scene_import_type(const String &p_type) { _scene_import_type = p_type; }
@@ -310,7 +315,7 @@ public:
 	virtual bool has_advanced_options() const override;
 	virtual void show_advanced_options(const String &p_path) override;
 
-	ResourceImporterScene(const String &p_scene_import_type = "PackedScene");
+	ResourceImporterScene(const String &p_scene_import_type = "PackedScene", bool p_humanoid = false);
 
 	template <typename M>
 	static Vector<Ref<Shape3D>> get_collision_shapes(const Ref<ImporterMesh> &p_mesh, const M &p_options, float p_applied_root_scale);

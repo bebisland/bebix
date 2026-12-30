@@ -247,7 +247,7 @@ public:
 	const Ref<ResourceImporterScene> &get_resource_importer_scene() const { return _resource_importer_scene; }
 	void request_generate_collider();
 	void update_view();
-	void open_settings(const String &p_path, const String &p_scene_import_type = "PackedScene");
+	void open_settings(const String &p_path, const String &p_scene_import_type = "PackedScene", const String &p_importer_name = String());
 	static SceneImportSettingsDialog *get_singleton();
 	Node *get_selected_node();
 	SceneImportSettingsDialog();

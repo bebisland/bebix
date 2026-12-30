@@ -8889,6 +8889,13 @@ EditorNode::EditorNode() {
 		import_model_as_animation.instantiate("AnimationLibrary");
 		ResourceFormatImporter::get_singleton()->add_importer(import_model_as_animation);
 
+		// Register after the regular importers so automatic format detection stays unchanged.
+		Ref<ResourceImporterScene> import_humanoid = memnew(ResourceImporterScene("PackedScene", true));
+		ResourceFormatImporter::get_singleton()->add_importer(import_humanoid);
+
+		Ref<ResourceImporterScene> import_humanoid_animation = memnew(ResourceImporterScene("AnimationLibrary", true));
+		ResourceFormatImporter::get_singleton()->add_importer(import_humanoid_animation);
+
 		Ref<ResourceImporterScene> import_scene_as_mesh_library = memnew(ResourceImporterScene("MeshLibrary"));
 		ResourceFormatImporter::get_singleton()->add_importer(import_scene_as_mesh_library);
 

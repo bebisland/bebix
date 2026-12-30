@@ -555,7 +555,7 @@ int BoneMapper::search_bone_by_name(Skeleton3D *p_skeleton, const Vector<String>
 					continue;
 				}
 
-				String bn = skeleton->get_bone_name(idx);
+				String bn = p_skeleton->get_bone_name(idx);
 				if (is_match_with_bone_name(bn, p_picklist[word_idx]) && guess_bone_segregation(bn) == p_segregation) {
 					hit_list.push_back(bn);
 				}
@@ -570,8 +570,7 @@ int BoneMapper::search_bone_by_name(Skeleton3D *p_skeleton, const Vector<String>
 				}
 			}
 		} else {
-			int idx = skeleton->get_bone_parent(p_child);
-			while (idx != p_parent && idx >= 0) {
+			for (int idx = p_skeleton->get_bone_parent(p_child); idx != p_parent && idx >= 0; idx = p_skeleton->get_bone_parent(idx)) {
 				Vector<int> children = p_skeleton->get_bone_children(idx);
 				if (p_children_count == 0 && children.size() > 0) {
 					continue;
@@ -580,11 +579,10 @@ int BoneMapper::search_bone_by_name(Skeleton3D *p_skeleton, const Vector<String>
 					continue;
 				}
 
-				String bn = skeleton->get_bone_name(idx);
+				String bn = p_skeleton->get_bone_name(idx);
 				if (is_match_with_bone_name(bn, p_picklist[word_idx]) && guess_bone_segregation(bn) == p_segregation) {
 					hit_list.push_back(bn);
 				}
-				idx = skeleton->get_bone_parent(idx);
 			}
 
 			if (hit_list.size() > 0) {
@@ -606,7 +604,7 @@ int BoneMapper::search_bone_by_name(Skeleton3D *p_skeleton, const Vector<String>
 		return -1;
 	}
 
-	return skeleton->find_bone(shortest);
+	return p_skeleton->find_bone(shortest);
 }
 
 BoneMapper::BoneSegregation BoneMapper::guess_bone_segregation(const String &p_bone_name) {
@@ -635,12 +633,13 @@ BoneMapper::BoneSegregation BoneMapper::guess_bone_segregation(const String &p_b
 }
 
 void BoneMapper::_run_auto_mapping() {
-	auto_mapping_process(bone_map);
+	auto_mapping_process(skeleton, bone_map);
 	recreate_items();
 }
 
-void BoneMapper::auto_mapping_process(Ref<BoneMap> &p_bone_map) {
-	WARN_PRINT("Run auto mapping.");
+void BoneMapper::auto_mapping_process(Skeleton3D *skeleton, Ref<BoneMap> &p_bone_map) {
+	ERR_FAIL_NULL(skeleton);
+	ERR_FAIL_COND(p_bone_map.is_null());
 
 	int bone_idx = -1;
 	Vector<String> picklist; // Use Vector<String> because match words have priority.
@@ -1239,7 +1238,9 @@ void BoneMapper::auto_mapping_process(Ref<BoneMap> &p_bone_map) {
 			WARN_PRINT("Auto Mapping couldn't guess Neck or Head."); // Continued for guessing on the other bones. But abort when guessing spines step.
 		}
 	} else {
-		p_bone_map->_set_skeleton_bone_name("Neck", skeleton->get_bone_name(neck));
+		if (neck != -1) {
+			p_bone_map->_set_skeleton_bone_name("Neck", skeleton->get_bone_name(neck));
+		}
 		p_bone_map->_set_skeleton_bone_name("Head", skeleton->get_bone_name(head));
 	}
 	picklist.clear();
@@ -1341,10 +1342,6 @@ void BoneMapper::auto_mapping_process(Ref<BoneMap> &p_bone_map) {
 		p_bone_map->_set_skeleton_bone_name("Chest", skeleton->get_bone_name(search_path[search_path.size() - 1])); // Probably UppeChest's parent is appropriate.
 		p_bone_map->_set_skeleton_bone_name("UpperChest", skeleton->get_bone_name(chest_or_upper_chest));
 	}
-	bone_idx = -1;
-	search_path.clear();
-
-	WARN_PRINT("Finish auto mapping.");
 }
 
 void BoneMapper::_value_changed(const String &p_property, const Variant &p_value, const String &p_name, bool p_changing) {

@@ -575,7 +575,7 @@ void SceneImportSettingsDialog::_update_view_gizmos() {
 	}
 	if (reshow_settings) {
 		_re_import();
-		open_settings(base_path);
+		open_settings(base_path, _resource_importer_scene->get_scene_import_type(), _resource_importer_scene->get_importer_name());
 		return;
 	}
 	for (const KeyValue<String, NodeData> &e : node_map) {
@@ -737,7 +737,7 @@ void SceneImportSettingsDialog::update_view() {
 	update_view_timer->start();
 }
 
-void SceneImportSettingsDialog::open_settings(const String &p_path, const String &p_scene_import_type) {
+void SceneImportSettingsDialog::open_settings(const String &p_path, const String &p_scene_import_type, const String &p_importer_name) {
 	if (scene) {
 		_cleanup();
 		memdelete(scene);
@@ -781,6 +781,8 @@ void SceneImportSettingsDialog::open_settings(const String &p_path, const String
 	cam_rot_y = -Math::PI / 4;
 	cam_zoom = 1;
 
+	// The Import dock can request a new preset before the .import file is updated.
+	String importer_name = p_importer_name;
 	{
 		base_subresource_settings.clear();
 
@@ -788,6 +790,9 @@ void SceneImportSettingsDialog::open_settings(const String &p_path, const String
 		config.instantiate();
 		Error err = config->load(p_path + ".import");
 		if (err == OK) {
+			if (importer_name.is_empty()) {
+				importer_name = config->get_value("remap", "importer", "");
+			}
 			Vector<String> keys = config->get_section_keys("params");
 			for (const String &E : keys) {
 				Variant value = config->get_value("params", E);
@@ -801,6 +806,9 @@ void SceneImportSettingsDialog::open_settings(const String &p_path, const String
 		}
 	}
 
+	Ref<ResourceImporterScene> selected_importer = ResourceFormatImporter::get_singleton()->get_importer_by_name(importer_name);
+	_resource_importer_scene->set_humanoid(selected_importer.is_valid() && selected_importer->is_humanoid());
+
 	// Regardless of p_scene_import_type, use PackedScene for pre_import because we want to see the full thing.
 	_resource_importer_scene->set_scene_import_type("PackedScene");
 	scene = _resource_importer_scene->pre_import(p_path, defaults);
@@ -810,6 +818,7 @@ void SceneImportSettingsDialog::open_settings(const String &p_path, const String
 		return;
 	}
 
+	_resource_importer_scene->setup_humanoid_maps(scene, base_subresource_settings);
 	first_aabb = true;
 
 	_update_scene();
@@ -1688,7 +1697,7 @@ void SceneImportSettingsDialog::_save_dir_confirm() {
 	if (current_action == ACTION_EXTRACT_MATERIALS) {
 		//as this happens right now, the scene needs to be saved and reimported.
 		_re_import();
-		open_settings(base_path);
+		open_settings(base_path, _resource_importer_scene->get_scene_import_type(), _resource_importer_scene->get_importer_name());
 	} else {
 		scene_import_settings_data->notify_property_list_changed();
 	}
