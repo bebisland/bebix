@@ -629,6 +629,8 @@ void FileSystemDock::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_DRAG_BEGIN: {
+			import_click_pending = false;
+			import_dock_open_requested = false;
 			Dictionary dd = get_viewport()->gui_get_drag_data();
 			if (tree->is_visible_in_tree() && dd.has("type")) {
 				if (dd.has("favorite")) {
@@ -4157,6 +4159,9 @@ void FileSystemDock::_reselect_items_selected_on_drag_begin(bool reset) {
 }
 
 void FileSystemDock::_tree_gui_input(Ref<InputEvent> p_event) {
+	if (display_mode == DISPLAY_MODE_TREE_ONLY) {
+		_handle_import_click(p_event, tree);
+	}
 	Ref<InputEventMouseMotion> mm = p_event;
 	if (mm.is_valid()) {
 		TreeItem *item = tree->get_item_at_position(mm->get_position());
@@ -4247,6 +4252,7 @@ bool FileSystemDock::_handle_custom_context_callback(Ref<InputEvent> p_event, co
 }
 
 void FileSystemDock::_file_list_gui_input(Ref<InputEvent> p_event) {
+	_handle_import_click(p_event, files);
 	Ref<InputEventMouseMotion> mm = p_event;
 	if (mm.is_valid() && holding_branch) {
 		const int item_idx = files->get_item_at_position(mm->get_position(), true);
@@ -4355,6 +4361,28 @@ bool FileSystemDock::_get_imported_files(const String &p_path, String &r_extensi
 	return true;
 }
 
+void FileSystemDock::_handle_import_click(const Ref<InputEvent> &p_event, Control *p_source) {
+	const Ref<InputEventMouseButton> button = p_event;
+	if (button.is_null() || button->get_button_index() != MouseButton::LEFT) {
+		return;
+	}
+	if (button->is_pressed()) {
+		import_click_pending = p_source == tree ? tree->get_item_at_position(button->get_position()) != nullptr : files->get_item_at_position(button->get_position(), true) >= 0;
+		return;
+	}
+
+	const bool clicked = import_click_pending;
+	import_click_pending = false;
+	if (!clicked || !Rect2(Vector2(), get_size()).has_point(get_local_mouse_position())) {
+		return;
+	}
+
+	// Tree and ItemList can finalize their selection after the gui_input signal.
+	import_dock_open_requested = true;
+	import_dock_needs_update = true;
+	callable_mp(this, &FileSystemDock::_update_import_dock).call_deferred();
+}
+
 void FileSystemDock::_update_import_dock() {
 	if (!import_dock_needs_update) {
 		return;
@@ -4405,12 +4433,15 @@ void FileSystemDock::_update_import_dock() {
 
 	import_dock_needs_update = false;
 	if (has_file && dock->has_content()) {
-		dock->make_visible();
-		import_dock_auto_shown = true;
+		if (import_dock_open_requested) {
+			dock->make_visible();
+			import_dock_auto_shown = true;
+		}
 	} else if (import_dock_auto_shown) {
 		import_dock_auto_shown = false;
 		SceneTreeDock::get_singleton()->make_visible();
 	}
+	import_dock_open_requested = false;
 }
 
 void FileSystemDock::_feature_profile_changed() {

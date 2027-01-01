@@ -278,6 +278,8 @@ private:
 	FileSystemList *files = nullptr;
 	bool import_dock_needs_update = false;
 	bool import_dock_auto_shown = false;
+	bool import_click_pending = false;
+	bool import_dock_open_requested = false;
 	TreeItem *resources_item = nullptr;
 	TreeItem *favorites_item = nullptr;
 	Control *had_focus = nullptr;
@@ -323,6 +325,7 @@ private:
 	void _tree_multi_selected(Object *p_item, int p_column, bool p_selected);
 
 	bool _get_imported_files(const String &p_path, String &r_extension, Vector<String> &r_files) const;
+	void _handle_import_click(const Ref<InputEvent> &p_event, Control *p_source);
 	void _update_import_dock();
 
 	void _get_all_items_in_dir(EditorFileSystemDirectory *p_efsd, Vector<String> &r_files, Vector<String> &r_folders) const;
