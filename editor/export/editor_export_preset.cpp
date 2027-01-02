@@ -29,9 +29,11 @@
 /**************************************************************************/
 
 #include "editor_export_preset.h"
+
 #include "editor_export_preset.compat.inc"
 
 #include "core/config/project_settings.h"
+#include "core/crypto/crypto_core.h"
 #include "core/io/dir_access.h"
 #ifdef BEBIX
 #include "core/io/file_access.h"
@@ -633,8 +635,29 @@ String EditorExportPreset::get_script_encryption_key() const {
 	return script_key;
 }
 
+// One full export owns one key, including all Android ABIs and the pack.
+EditorExportPreset::ExportKey::ExportKey(EditorExportPreset *p_preset) {
+	if (!p_preset->source_build) {
+		valid = true;
+		return;
+	}
+	ERR_FAIL_COND_MSG(!p_preset->script_key_resolved.is_empty(), "This preset is already exporting.");
+	Vector<uint8_t> key;
+	key.resize(32);
+	ERR_FAIL_COND(CryptoCore::generate_random(key.ptrw(), key.size()) != OK);
+	p_preset->script_key_resolved = std::move(key);
+	owner = p_preset;
+	valid = true;
+}
+
+EditorExportPreset::ExportKey::~ExportKey() {
+	if (owner) {
+		owner->script_key_resolved.clear();
+	}
+}
+
 Vector<uint8_t> EditorExportPreset::resolve_script_encryption_key() {
-	if (is_script_key_resolved) {
+	if (source_build || is_script_key_resolved) {
 		return script_key_resolved;
 	}
 
@@ -662,7 +685,7 @@ void EditorExportPreset::set_script_export_mode(ScriptExportMode p_mode) {
 }
 
 EditorExportPreset::ScriptExportMode EditorExportPreset::get_script_export_mode() const {
-	return script_mode;
+	return source_build ? MODE_SCRIPT_BINARY_TOKENS_COMPRESSED : script_mode;
 }
 
 Variant EditorExportPreset::get_or_env(const StringName &p_name, const String &p_env_var, bool *r_valid) const {

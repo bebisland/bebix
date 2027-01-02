@@ -481,6 +481,7 @@ def build(args):
     if args.static:
         options.update(
             BEBIX_STATIC_GAME="ON",
+            BEBIX_PROJECT_ROOT=root,
             BEBIX_DLINK="ON" if args.dlink else "OFF",
             GODOTCPP_USE_HOT_RELOAD="OFF",
             GODOTCPP_TARGET="template_debug" if args.debug else "template_release",

@@ -314,7 +314,9 @@ void ProjectExportDialog::_edit_preset(int p_index) {
 #endif // BEBIX
 	duplicate_preset->set_disabled(false);
 	delete_preset->set_disabled(false);
-	get_ok_button()->set_disabled(false);
+	get_ok_button()->set_visible(!current->builds_from_source());
+	get_ok_button()->set_disabled(current->builds_from_source());
+	sections->set_tab_hidden(sections->get_tab_idx_from_control(patch_scroll_container), current->builds_from_source());
 	name->set_text(current->get_name());
 
 	List<String> extension_list = current->get_platform()->get_binary_extensions(current);
@@ -491,6 +493,7 @@ void ProjectExportDialog::_edit_preset(int p_index) {
 		script_key_error->hide();
 	}
 
+	sections->set_tab_hidden(sections->get_tab_idx_from_control(script_vb), current->builds_from_source());
 	int script_export_mode = int(current->get_script_export_mode());
 	script_mode->select(script_export_mode);
 
@@ -1452,6 +1455,9 @@ void ProjectExportDialog::_patch_add_pack_pressed() {
 }
 
 void ProjectExportDialog::_export_pck_zip() {
+	if (get_current_preset().is_valid() && get_current_preset()->builds_from_source()) {
+		return;
+	}
 	Ref<EditorExportPreset> current = get_current_preset();
 	ERR_FAIL_COND(current.is_null());
 
@@ -1543,7 +1549,6 @@ void ProjectExportDialog::_export_project_to_path(const String &p_path) {
 	platform->clear_messages();
 	current->update_value_overrides();
 	const bool export_debug = false;
-
 
 	Error err = platform->export_project(current, export_debug, current->get_export_path(), 0);
 	result_dialog_log->clear();
@@ -1839,7 +1844,7 @@ ProjectExportDialog::ProjectExportDialog() {
 
 	// Patching.
 
-	ScrollContainer *patch_scroll_container = memnew(ScrollContainer);
+	patch_scroll_container = memnew(ScrollContainer);
 	patch_scroll_container->set_name(TTRC("Patching"));
 	patch_scroll_container->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
 	sections->add_child(patch_scroll_container);
@@ -2007,7 +2012,7 @@ ProjectExportDialog::ProjectExportDialog() {
 
 	// Script export parameters.
 
-	VBoxContainer *script_vb = memnew(VBoxContainer);
+	script_vb = memnew(VBoxContainer);
 	script_vb->set_name(TTRC("Scripts"));
 
 	script_mode = memnew(OptionButton);

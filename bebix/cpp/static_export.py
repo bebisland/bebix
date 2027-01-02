@@ -1,4 +1,4 @@
-"""Build a game executable with the preset key and optional godot-cpp archives."""
+"""Build a game executable with a per-export key and optional godot-cpp archives."""
 
 import fcntl
 import filecmp
@@ -71,12 +71,6 @@ def link_template(args, folder, destination, ndk=None, has_game=True):
             publish(game, stage / "game.a")
             publish(bindings, stage / "bindings.a")
         key_source = stage / "script_encryption_key.gen.cpp"
-        content = "#include <cstdint>\nuint8_t script_encryption_key[32] = {" + ", ".join(map(str, key)) + "};\n"
-        if not key_source.exists() or key_source.read_text() != content:
-            temporary = key_source.with_suffix(".tmp")
-            temporary.touch(mode=0o600)
-            temporary.write_text(content)
-            temporary.replace(key_source)
         previous = Path.cwd()
         try:
             os.chdir(ENGINE)
@@ -85,8 +79,16 @@ def link_template(args, folder, destination, ndk=None, has_game=True):
                 package = BIN / ("android_debug.apk" if args.debug else "android_release.apk")
                 if not package.is_file() or not (BIN / "android_source.zip").is_file():
                     android(output, sdk_path=sdk, debug=args.debug)
+            # Only the build user should be able to read this transient source.
+            key_source.unlink(missing_ok=True)
+            fd = os.open(key_source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as source:
+                source.write("#include <cstdint>\nuint8_t script_encryption_key[32] = {")
+                source.write(", ".join(map(str, key)))
+                source.write("};\n")
             build(output, platform, linked_options=options, **kwargs)
             publish(BIN / artifact, destination)
         finally:
+            key_source.unlink(missing_ok=True)
             output.finish()
             os.chdir(previous)

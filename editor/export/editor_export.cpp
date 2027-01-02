@@ -102,7 +102,9 @@ void EditorExport::_save() {
 		config->set_value(section, "encrypt_pck", preset->get_enc_pck());
 		config->set_value(section, "encrypt_directory", preset->get_enc_directory());
 		config->set_value(section, "script_export_mode", preset->get_script_export_mode());
-		credentials->set_value(section, "script_encryption_key", preset->get_script_encryption_key());
+		if (!preset->builds_from_source()) {
+			credentials->set_value(section, "script_encryption_key", preset->get_script_encryption_key());
+		}
 
 		String option_section = "preset." + itos(i) + ".options";
 
@@ -297,7 +299,6 @@ void EditorExport::load_config() {
 	}
 
 	block_save = true;
-	bool new_keys = false;
 
 	int index = 0;
 	while (true) {
@@ -420,12 +421,8 @@ void EditorExport::load_config() {
 				preset->set_enc_ex_filters_str(config->get_value(section, "encryption_exclude_filters"));
 			}
 		}
-		const String saved_key = credentials->get_value(section, "script_encryption_key", "");
-		if (preset->builds_from_source() && saved_key.is_empty()) {
-			credentials->set_value(section, "script_encryption_key", preset->get_script_encryption_key());
-			new_keys = true;
-		} else {
-			preset->set_script_encryption_key(saved_key);
+		if (!preset->builds_from_source() && credentials->has_section_key(section, "script_encryption_key")) {
+			preset->set_script_encryption_key(credentials->get_value(section, "script_encryption_key"));
 		}
 
 		String option_section = "preset." + itos(index) + ".options";
@@ -454,9 +451,6 @@ void EditorExport::load_config() {
 	}
 
 	block_save = false;
-	if (new_keys) {
-		ERR_FAIL_COND_MSG(credentials->save("res://.godot/export_credentials.cfg") != OK, "Could not save generated export keys.");
-	}
 }
 
 void EditorExport::update_export_presets() {

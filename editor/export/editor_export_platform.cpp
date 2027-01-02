@@ -75,6 +75,8 @@ public:
 	bool has_saved(const String &p_path) const { return saved_paths.has(p_path); }
 
 	Error save_file(const Ref<EditorExportPreset> &p_preset, void *p_userdata, const EditorExportPlatform::SaveFileInfo &p_info, const Vector<uint8_t> &p_data) {
+		// Do not silently fall back to source text if tokenization failed.
+		ERR_FAIL_COND_V_MSG(p_preset->builds_from_source() && p_info.path.has_extension("gd") && !p_data.is_empty(), ERR_COMPILATION_FAILED, vformat("Refusing to package uncompiled GDScript: %s", p_info.path));
 		if (tracking_saves) {
 			saved_paths.insert(p_info.path.simplify_path().trim_prefix("res://"));
 		}
@@ -390,6 +392,7 @@ Error EditorExportPlatform::_encrypt_and_store_data(Ref<FileAccess> p_fd, const 
 		}
 	}
 
+	ERR_FAIL_COND_V_MSG(p_preset->builds_from_source() && !r_encrypt, ERR_INVALID_DATA, "Project files must be encrypted for this build.");
 	Ref<FileAccessEncrypted> fae;
 	Ref<FileAccess> ftmp = p_fd;
 	if (r_encrypt) {
@@ -419,7 +422,7 @@ Error EditorExportPlatform::_encrypt_and_store_data(Ref<FileAccess> p_fd, const 
 	}
 
 	// Store file content.
-	ftmp->store_buffer(p_data.ptr(), p_data.size());
+	ERR_FAIL_COND_V(!ftmp->store_buffer(p_data.ptr(), p_data.size()), ERR_FILE_CANT_WRITE);
 
 	if (fae.is_valid()) {
 		ftmp.unref();
@@ -630,9 +633,6 @@ Ref<EditorExportPreset> EditorExportPlatform::create_preset() {
 	const String os = get_os_name();
 	preset->source_build = os == "Windows" || os == "Linux" || os == "Web" || os == "Android";
 	if (preset->source_build) {
-		uint8_t key[32];
-		ERR_FAIL_COND_V(CryptoCore::generate_random(key, sizeof(key)) != OK, Ref<EditorExportPreset>());
-		preset->script_key = String::hex_encode_buffer(key, sizeof(key));
 		preset->enc_pck = true;
 		preset->enc_directory = true;
 		preset->enc_in_filters_str = "*";
@@ -1377,10 +1377,16 @@ Error EditorExportPlatform::export_project_files(const Ref<EditorExportPreset> &
 	// The editor's game library is linked into the template. The filtered
 	// extension list must still retain unrelated dynamic extensions.
 	paths.erase(CppProject::EXTENSION);
-	if (CppProject::enabled()) {
+	if (p_preset->builds_from_source() || CppProject::enabled()) {
 		Vector<String> sources;
 		for (const String &path : paths) {
-			if (CppProject::is_source(path)) {
+			const String ext = path.get_extension().to_lower();
+			const bool development_file = ext == "cpp" || ext == "c" || ext == "cc" || ext == "cxx" ||
+					ext == "h" || ext == "hpp" || ext == "hxx" || ext == "inl" ||
+					ext == "pdb" || ext == "debugsymbols" || ext == "o" || ext == "a" ||
+					path == "res://compile_commands.json" || path == "res://export_presets.cfg" ||
+					path == "res://.godot/export_credentials.cfg";
+			if ((p_preset->builds_from_source() && development_file) || CppProject::is_source(path)) {
 				sources.push_back(path);
 			}
 		}
@@ -1473,7 +1479,7 @@ Error EditorExportPlatform::export_project_files(const Ref<EditorExportPreset> &
 	HashMap<String, FileExportCache> export_cache;
 	String export_base_path = ProjectSettings::get_singleton()->get_project_data_path().path_join("exported/") + itos(custom_resources_hash);
 
-	bool convert_text_to_binary = get_project_setting(p_preset, "editor/export/convert_text_resources_to_binary");
+	bool convert_text_to_binary = p_preset->builds_from_source() || bool(get_project_setting(p_preset, "editor/export/convert_text_resources_to_binary"));
 
 	if (convert_text_to_binary || !customize_resources_plugins.is_empty() || !customize_scenes_plugins.is_empty()) {
 		// See if we have something to open
@@ -2300,6 +2306,9 @@ bool EditorExportPlatform::_encrypt_and_store_directory(Ref<FileAccess> p_fd, Pa
 }
 
 Error EditorExportPlatform::save_pack(const Ref<EditorExportPreset> &p_preset, bool p_debug, const String &p_path, Vector<SharedObject> *p_so_files, SaveFileFunction p_save_func, RemoveFileFunction p_remove_func, bool p_embed, int64_t *r_embedded_start, int64_t *r_embedded_size) {
+	if (p_preset->builds_from_source()) {
+		ERR_FAIL_COND_V_MSG(p_preset->resolve_script_encryption_key().size() != 32 || !p_preset->get_enc_pck() || !p_preset->get_enc_directory(), ERR_INVALID_DATA, "An encrypted pack requires an active full export.");
+	}
 	EditorProgress ep("savepack", TTR("Packing"), 102, true);
 
 	if (p_save_func == nullptr) {
@@ -2475,16 +2484,19 @@ Error EditorExportPlatform::save_zip_patch(const Ref<EditorExportPreset> &p_pres
 }
 
 Error EditorExportPlatform::export_pack(const Ref<EditorExportPreset> &p_preset, bool p_debug, const String &p_path, BitField<EditorExportPlatform::DebugFlags> p_flags) {
+	ERR_FAIL_COND_V_MSG(p_preset->builds_from_source(), ERR_UNAVAILABLE, "Export a full game. Its encryption key belongs to that build only.");
 	ExportNotifier notifier(*this, p_preset, p_debug, p_path, p_flags);
 	return save_pack(p_preset, p_debug, p_path);
 }
 
 Error EditorExportPlatform::export_zip(const Ref<EditorExportPreset> &p_preset, bool p_debug, const String &p_path, BitField<EditorExportPlatform::DebugFlags> p_flags) {
+	ERR_FAIL_COND_V_MSG(p_preset->builds_from_source(), ERR_UNAVAILABLE, "Export a full game. Its encryption key belongs to that build only.");
 	ExportNotifier notifier(*this, p_preset, p_debug, p_path, p_flags);
 	return save_zip(p_preset, p_debug, p_path);
 }
 
 Error EditorExportPlatform::export_pack_patch(const Ref<EditorExportPreset> &p_preset, bool p_debug, const String &p_path, const Vector<String> &p_patches, BitField<EditorExportPlatform::DebugFlags> p_flags) {
+	ERR_FAIL_COND_V_MSG(p_preset->builds_from_source(), ERR_UNAVAILABLE, "Export a full game. Its encryption key belongs to that build only.");
 	ExportNotifier notifier(*this, p_preset, p_debug, p_path, p_flags);
 	RETURN_IF_ERROR(_load_patches(p_preset, p_patches.is_empty() ? p_preset->get_patches() : p_patches));
 	Error err = save_pack_patch(p_preset, p_debug, p_path);
@@ -2493,6 +2505,7 @@ Error EditorExportPlatform::export_pack_patch(const Ref<EditorExportPreset> &p_p
 }
 
 Error EditorExportPlatform::export_zip_patch(const Ref<EditorExportPreset> &p_preset, bool p_debug, const String &p_path, const Vector<String> &p_patches, BitField<EditorExportPlatform::DebugFlags> p_flags) {
+	ERR_FAIL_COND_V_MSG(p_preset->builds_from_source(), ERR_UNAVAILABLE, "Export a full game. Its encryption key belongs to that build only.");
 	ExportNotifier notifier(*this, p_preset, p_debug, p_path, p_flags);
 	RETURN_IF_ERROR(_load_patches(p_preset, p_patches.is_empty() ? p_preset->get_patches() : p_patches));
 	Error err = save_zip_patch(p_preset, p_debug, p_path);
@@ -2556,11 +2569,6 @@ Vector<String> EditorExportPlatform::gen_export_flags(BitField<EditorExportPlatf
 
 bool EditorExportPlatform::can_export(const Ref<EditorExportPreset> &p_preset, String &r_error, bool &r_missing_templates, bool p_debug) const {
 	bool valid = true;
-	if (p_preset->builds_from_source() && p_preset->resolve_script_encryption_key().size() != 32) {
-		r_missing_templates = false;
-		r_error = TTR("Invalid export encryption key. Check GODOT_SCRIPT_ENCRYPTION_KEY and .godot/export_credentials.cfg for a 64-digit hexadecimal key.");
-		return false;
-	}
 
 	String templates_error;
 	valid = valid && has_valid_export_configuration(p_preset, templates_error, r_missing_templates, p_debug);

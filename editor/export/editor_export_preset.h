@@ -211,6 +211,18 @@ public:
 	void set_seed(uint64_t p_seed);
 	uint64_t get_seed() const;
 
+	class ExportKey {
+		EditorExportPreset *owner = nullptr;
+		bool valid = false;
+
+	public:
+		explicit ExportKey(EditorExportPreset *p_preset);
+		~ExportKey();
+		ExportKey(const ExportKey &) = delete;
+		ExportKey &operator=(const ExportKey &) = delete;
+		bool is_valid() const { return valid; }
+	};
+
 	bool builds_from_source() const { return source_build; }
 	void set_enc_pck(bool p_enabled);
 	bool get_enc_pck() const;

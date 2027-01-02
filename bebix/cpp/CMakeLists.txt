@@ -8,7 +8,11 @@ set_target_properties(godot-cpp PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE
 include("${CMAKE_CURRENT_BINARY_DIR}/sources.cmake")
 if(BEBIX_STATIC_GAME)
     add_library(game STATIC register.cpp ${GAME_SOURCES})
-    set_target_properties(game PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    set_target_properties(game PROPERTIES POSITION_INDEPENDENT_CODE ON
+                          CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+        target_compile_options(game PRIVATE -g0 "-ffile-prefix-map=${BEBIX_PROJECT_ROOT}/=")
+    endif()
     set_target_properties(godot-cpp PROPERTIES POSITION_INDEPENDENT_CODE ON)
     if(EMSCRIPTEN AND NOT BEBIX_DLINK)
         # The regular Web template links the game into its main Wasm module.

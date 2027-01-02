@@ -150,6 +150,7 @@ void EditorExportPlatformWeb::_fix_html(Vector<uint8_t> &p_html, const Ref<Edito
 	config["focusCanvas"] = p_preset->get("html/focus_canvas_on_start");
 	config["gdextensionLibs"] = libs;
 	config["executable"] = p_name;
+	config["embeddedPack"] = p_preset->builds_from_source();
 	config["args"] = args;
 	config["fileSizes"] = p_file_sizes;
 	config["ensureCrossOriginIsolationHeaders"] = (bool)p_preset->get("progressive_web_app/ensure_cross_origin_isolation_headers");
@@ -264,10 +265,10 @@ Error EditorExportPlatformWeb::_build_pwa(const Ref<EditorExportPreset> &p_prese
 	replaces["___GODOT_CACHE___"] = Variant(cache_files).to_json_string();
 
 	// Heavy files that are cached on demand.
-	Array opt_cache_files = {
-		name + ".wasm",
-		name + ".pck"
-	};
+	Array opt_cache_files = { name + ".wasm" };
+	if (!p_preset->builds_from_source()) {
+		opt_cache_files.push_back(name + ".pck");
+	}
 	if (extensions) {
 		opt_cache_files.push_back(name + ".side.wasm");
 		for (int i = 0; i < p_shared_objects.size(); i++) {
@@ -499,7 +500,40 @@ List<String> EditorExportPlatformWeb::get_binary_extensions(const Ref<EditorExpo
 	return list;
 }
 
+// A Wasm custom section carries the encrypted pack without expanding it into
+// JavaScript text or reserving space in the engine's linear memory.
+static Error _embed_web_pack(const String &p_wasm_path, const String &p_pack_path) {
+	Ref<FileAccess> pack = FileAccess::open(p_pack_path, FileAccess::READ);
+	Ref<FileAccess> wasm = FileAccess::open(p_wasm_path, FileAccess::READ_WRITE);
+	ERR_FAIL_COND_V(pack.is_null() || wasm.is_null(), ERR_CANT_OPEN);
+	const CharString name = String("bebix.pck").utf8();
+	uint64_t remaining = pack->get_length();
+	ERR_FAIL_COND_V(remaining > UINT32_MAX - 1 - name.length(), ERR_PARAMETER_RANGE_ERROR);
+	wasm->seek_end();
+	wasm->store_8(0); // Custom section.
+	uint32_t size = remaining + 1 + name.length();
+	do {
+		const uint8_t byte = size & 0x7f;
+		size >>= 7;
+		wasm->store_8(byte | (size ? 0x80 : 0));
+	} while (size);
+	wasm->store_8(name.length());
+	ERR_FAIL_COND_V(!wasm->store_buffer(reinterpret_cast<const uint8_t *>(name.get_data()), name.length()), ERR_FILE_CANT_WRITE);
+	Vector<uint8_t> buffer;
+	buffer.resize(1024 * 1024);
+	while (remaining > 0) {
+		const uint64_t count = MIN(remaining, uint64_t(buffer.size()));
+		ERR_FAIL_COND_V(pack->get_buffer(buffer.ptrw(), count) != count, ERR_FILE_CANT_READ);
+		ERR_FAIL_COND_V(!wasm->store_buffer(buffer.ptr(), count), ERR_FILE_CANT_WRITE);
+		remaining -= count;
+	}
+	wasm->flush();
+	return wasm->get_error();
+}
+
 Error EditorExportPlatformWeb::export_project(const Ref<EditorExportPreset> &p_preset, bool p_debug, const String &p_path, BitField<EditorExportPlatform::DebugFlags> p_flags, bool p_notify) {
+	EditorExportPreset::ExportKey export_key(p_preset.ptr());
+	ERR_FAIL_COND_V(!export_key.is_valid(), ERR_CANT_CREATE);
 	ExportNotifier notifier(*this, p_preset, p_debug, p_path, p_flags, p_notify);
 
 	const String custom_debug = p_preset->get("custom_template/debug");
@@ -548,6 +582,14 @@ Error EditorExportPlatformWeb::export_project(const Ref<EditorExportPreset> &p_p
 	// Export pck and shared objects
 	Vector<SharedObject> shared_objects;
 	String pck_path = base_path + ".pck";
+	Ref<FileAccess> temporary_pack;
+	if (p_preset->builds_from_source()) {
+		Error temp_error = OK;
+		temporary_pack = FileAccess::create_temp(FileAccess::WRITE, "bebix_web", "pck", false, &temp_error);
+		ERR_FAIL_COND_V(temporary_pack.is_null(), temp_error);
+		pck_path = temporary_pack->get_path_absolute();
+		temporary_pack->close();
+	}
 	Error error = save_pack(p_preset, p_debug, pck_path, &shared_objects);
 	if (error != OK) {
 		add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), vformat(TTR("Could not write file: \"%s\"."), pck_path));
@@ -575,9 +617,14 @@ Error EditorExportPlatformWeb::export_project(const Ref<EditorExportPreset> &p_p
 
 	// Parse generated file sizes (pck and wasm, to help show a meaningful loading bar).
 	Dictionary file_sizes;
-	Ref<FileAccess> f = FileAccess::open(pck_path, FileAccess::READ);
-	if (f.is_valid()) {
-		file_sizes[pck_path.get_file()] = (uint64_t)f->get_length();
+	Ref<FileAccess> f;
+	if (temporary_pack.is_valid()) {
+		RETURN_IF_ERROR(_embed_web_pack(base_path + ".wasm", pck_path));
+	} else {
+		f = FileAccess::open(pck_path, FileAccess::READ);
+		if (f.is_valid()) {
+			file_sizes[pck_path.get_file()] = (uint64_t)f->get_length();
+		}
 	}
 	f = FileAccess::open(base_path + ".wasm", FileAccess::READ);
 	if (f.is_valid()) {
@@ -885,7 +932,9 @@ Error EditorExportPlatformWeb::_export_project(const Ref<EditorExportPreset> &p_
 		DirAccess::remove_file_or_error(basepath + ".audio.worklet.js");
 		DirAccess::remove_file_or_error(basepath + ".audio.position.worklet.js");
 		DirAccess::remove_file_or_error(basepath + ".service.worker.js");
-		DirAccess::remove_file_or_error(basepath + ".pck");
+		if (!p_preset->builds_from_source()) {
+			DirAccess::remove_file_or_error(basepath + ".pck");
+		}
 		DirAccess::remove_file_or_error(basepath + ".png");
 		DirAccess::remove_file_or_error(basepath + ".side.wasm");
 		DirAccess::remove_file_or_error(basepath + ".wasm");

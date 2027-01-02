@@ -77,6 +77,7 @@ class ProjectExportDialog : public ConfirmationDialog {
 
 	HSplitContainer *main_split = nullptr;
 	TabContainer *sections = nullptr;
+	ScrollContainer *patch_scroll_container = nullptr;
 	ScrollContainer *encryption_tab = nullptr;
 
 	MenuButton *add_preset = nullptr;
@@ -208,6 +209,7 @@ class ProjectExportDialog : public ConfirmationDialog {
 	LineEdit *enc_ex_filters = nullptr;
 	LineEdit *seed_input = nullptr;
 
+	VBoxContainer *script_vb = nullptr;
 	OptionButton *script_mode = nullptr;
 
 	void _open_export_template_manager();

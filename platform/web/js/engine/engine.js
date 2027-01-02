@@ -207,6 +207,16 @@ const Engine = (function () {
 				this.config.args = ['--main-pack', pack].concat(this.config.args);
 				// Start and init with execName as loadPath if not inited.
 				const me = this;
+				if (this.config.embeddedPack) {
+					return this.init(exe).then(function () {
+						if (!me.config.packBuffer) {
+							throw new Error('Missing embedded game pack');
+						}
+						me.copyToFS(pack, me.config.packBuffer);
+						me.config.packBuffer = null;
+						return me.start.apply(me);
+					});
+				}
 				return Promise.all([
 					this.init(exe),
 					this.preloadFile(pack, pack),

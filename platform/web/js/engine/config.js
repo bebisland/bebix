@@ -58,6 +58,12 @@ const InternalConfig = function (initConfig) { // eslint-disable-line no-unused-
 		 */
 		mainPack: null,
 		/**
+		 * @export
+		 * @memberof EngineConfig
+		 * @type {boolean}
+		 */
+		embeddedPack: false,
+		/**
 		 * Specify a language code to select the proper localization for the game.
 		 *
 		 * The browser locale will be used if none is specified. See complete list of
@@ -307,6 +313,7 @@ const InternalConfig = function (initConfig) { // eslint-disable-line no-unused-
 	 */
 	Config.prototype.getModuleConfig = function (loadPath, response) {
 		let r = response;
+		const config = this;
 		const gdext = this.gdextensionLibs;
 		return {
 			'print': this.onPrint,
@@ -317,6 +324,10 @@ const InternalConfig = function (initConfig) { // eslint-disable-line no-unused-
 			'emscriptenPoolSize': this.emscriptenPoolSize,
 			'instantiateWasm': function (imports, onSuccess) {
 				function done(result) {
+					if (config.embeddedPack) {
+						const sections = WebAssembly['Module']['customSections'](result['module'], 'bebix.pck');
+						config.packBuffer = sections[0];
+					}
 					onSuccess(result['instance'], result['module']);
 				}
 				if (typeof (WebAssembly.instantiateStreaming) !== 'undefined') {
