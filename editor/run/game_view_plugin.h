@@ -322,6 +322,8 @@ public:
 	_FORCE_INLINE_ static GameView *get_singleton() { return singleton; }
 	_FORCE_INLINE_ static EditorDock *get_dock() { return dock_singleton; }
 
+	bool is_embedded_play_mode() const { return embed_on_play && !make_floating_on_play; }
+
 	void set_window_layout(Ref<ConfigFile> p_layout);
 	void get_window_layout(Ref<ConfigFile> p_layout);
 

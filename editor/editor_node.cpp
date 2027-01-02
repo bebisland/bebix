@@ -8000,7 +8000,8 @@ void EditorNode::_update_editor_play_mode_tint() {
 	}
 
 	Color tint = Color(1, 1, 1);
-	if (play_mode_active) {
+	GameView *game_view = GameView::get_singleton();
+	if (play_mode_active && game_view && game_view->is_embedded_play_mode()) {
 		tint = EDITOR_GET("interface/theme/play_mode_tint");
 	}
 	if (dimmed) {
