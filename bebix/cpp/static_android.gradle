@@ -1,0 +1,55 @@
+// Use a project-local copy of the engine AAR for this invocation only.
+// Keep the installed Gradle template and third-party dependencies intact.
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import org.gradle.api.artifacts.FileCollectionDependency
+
+gradle.beforeProject { project ->
+    if (project != project.rootProject) {
+        return
+    }
+    project.afterEvaluate {
+        def mode = project.property('bebixMode')
+        def configuration = project.configurations.getByName(mode + 'Implementation')
+        def original = project.file("libs/${mode}/godot-lib.template_${mode}.aar")
+        def dependency = configuration.dependencies.withType(FileCollectionDependency).find {
+            it.files.files.contains(original)
+        }
+        if (!dependency) {
+            throw new GradleException("Missing Bebix engine AAR dependency: ${original}")
+        }
+
+        def replacements = [:]
+        project.properties.each { key, value ->
+            if (key.startsWith('bebixNative.')) {
+                def abi = key.substring('bebixNative.'.length())
+                replacements["jni/${abi}/libgodot_android.so".toString()] = new File(value.toString())
+            }
+        }
+        if (replacements.isEmpty()) {
+            throw new GradleException('No linked Bebix libraries supplied')
+        }
+        def linked = new File(project.property('bebixLinkedAar').toString())
+        linked.parentFile.mkdirs()
+        new ZipFile(original).withCloseable { input ->
+            new ZipOutputStream(linked.newOutputStream()).withCloseable { output ->
+                input.entries().each { entry ->
+                    def library = replacements.remove(entry.name)
+                    if (library != null || !entry.name.endsWith('/libgodot_android.so')) {
+                        output.putNextEntry(new ZipEntry(entry.name))
+                        def source = library != null ? library.newInputStream() : input.getInputStream(entry)
+                        source.withCloseable { it.transferTo(output) }
+                        output.closeEntry()
+                    }
+                }
+            }
+        }
+        if (!replacements.isEmpty()) {
+            throw new GradleException("Engine AAR is missing ${replacements.keySet()}")
+        }
+        def libraries = dependency.files.files.findAll { it != original } + [linked]
+        configuration.dependencies.remove(dependency)
+        project.dependencies.add(configuration.name, project.files(libraries))
+    }
+}

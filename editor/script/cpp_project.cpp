@@ -41,8 +41,6 @@
 #include "editor/docks/filesystem_dock.h"
 #include "editor/editor_data.h"
 #include "editor/editor_node.h"
-#include "editor/export/editor_export_platform.h"
-#include "editor/export/editor_export_preset.h"
 #include "editor/file_system/editor_file_system.h"
 #include "editor/settings/editor_settings.h"
 
@@ -547,11 +545,39 @@ static List<String> build_arguments(const String &p_target) {
 	return args;
 }
 
-static String run(const String &p_target) {
-	if (creator || automatic || exporting) {
-		ERR_FAIL_V_MSG("Build in progress.", "Wait for the current C++ build to finish before exporting.");
+bool prepare_export() {
+#ifdef LINUXBSD_ENABLED
+	ERR_FAIL_COND_V_MSG(creator || automatic || exporting || !queued_create.is_empty(), false, "Wait for the active C++ build to finish before exporting.");
+	// Command-line exports can start before the editor's first background build.
+	if (scan_requested) {
+		filesystem_changed();
 	}
-	const List<String> args = build_arguments(p_target);
+	if (!tracked.is_empty() || enabled()) {
+		const String root = ProjectSettings::get_singleton()->globalize_path("res://");
+		String log;
+		int status = -1;
+		const Error err = OS::get_singleton()->execute("python3", { helper_path(), root, "--prepare" }, &log, &status, true);
+		ERR_FAIL_COND_V_MSG(err != OK || status != 0, false, "Could not discover C++ scripts: " + log);
+		acknowledge_scenes(log);
+		return sync_sources();
+	}
+#endif
+	return true;
+}
+
+String android_link_script() {
+	return helper_path().get_base_dir().path_join("static_android.gradle");
+}
+
+String build_export(const String &p_target, bool p_debug, bool p_dlink) {
+	List<String> args = build_arguments(p_target);
+	args.push_back("--static");
+	if (p_debug) {
+		args.push_back("--debug");
+	}
+	if (p_dlink) {
+		args.push_back("--dlink");
+	}
 	String log;
 	int status = -1;
 	if (EditorNode::is_cmdline_mode() || !Thread::is_main_thread()) {
@@ -560,43 +586,29 @@ static String run(const String &p_target) {
 		}
 	} else {
 		exporting = true;
-		status = EditorNode::get_singleton()->execute_and_show_output("Building C++ for " + p_target, "python3", args, true, false, &log);
+		status = EditorNode::get_singleton()->execute_and_show_output("Linking C++ for " + p_target, "python3", args, true, false, &log);
 		exporting = false;
 	}
-	if (status != 0) {
-		ERR_PRINT("godot-cpp build failed for " + p_target + "\n" + log);
-		return "godot-cpp build failed.\n" + log.right(700);
-	}
+	ERR_FAIL_COND_V_MSG(status != 0, String(), "Static C++ export failed for " + p_target + "\n" + log);
 	if (bool(GLOBAL_GET("cpp/build/verbose"))) {
 		print_line(log);
 	}
-	return {};
-}
 
-bool build_export(const Ref<EditorExportPreset> &p_preset) {
-	const Ref<EditorExportPlatform> platform = p_preset->get_platform();
-	const String os = platform->get_os_name();
-	List<String> features;
-	platform->get_preset_features(p_preset, &features);
-	if (os == "Web" && features.find("web_extensions")) {
-		return run(features.find("threads") ? "web.threads.wasm32" : "web.nothreads.wasm32").is_empty();
+	String folder = ProjectSettings::get_singleton()->get_project_data_path().path_join("cpp/static").path_join(p_debug ? "debug" : "release").path_join(p_target);
+	if (p_dlink) {
+		folder = folder.path_join("dlink");
 	}
-	if (os == "Android") {
-		bool built = false;
-		for (const String &arch : { String("arm64"), String("arm32"), String("x86_64"), String("x86_32") }) {
-			if (features.find(arch)) {
-				if (!run("android." + arch).is_empty()) {
-					return false;
-				}
-				built = true;
-			}
-		}
-		return built;
+	String file = "game";
+	if (p_target.begins_with("windows.")) {
+		file = "game.exe";
+	} else if (p_target.begins_with("web.")) {
+		file = "game.zip";
+	} else if (p_target.begins_with("android.")) {
+		file = "libgodot_android.so";
 	}
-	if ((os == "Windows" || os == "Linux") && features.find("x86_64")) {
-		return run(os.to_lower() + ".x86_64").is_empty();
-	}
-	ERR_FAIL_V_MSG(false, "Unsupported godot-cpp export target. Web requires Extensions Support.");
+	const String path = ProjectSettings::get_singleton()->globalize_path(folder.path_join(file));
+	ERR_FAIL_COND_V_MSG(!FileAccess::exists(path), String(), "Missing linked template: " + path);
+	return path;
 }
 
 static String log_path() {

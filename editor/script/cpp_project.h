@@ -32,8 +32,6 @@
 
 #include "core/object/ref_counted.h"
 
-class EditorExportPreset;
-
 namespace CppProject {
 inline constexpr const char *EXTENSION = "res://.godot/cpp/game.gdextension";
 void initialize();
@@ -45,7 +43,9 @@ enum class Status { IDLE,
 	BUILDING,
 	FAILED };
 Status status(const String &p_path);
-bool build_export(const Ref<EditorExportPreset> &p_preset);
+bool prepare_export();
+String build_export(const String &p_target, bool p_debug, bool p_dlink = false);
+String android_link_script();
 String source_path(const StringName &p_class);
 bool is_source(const String &p_path);
 void ensure_source_uids();

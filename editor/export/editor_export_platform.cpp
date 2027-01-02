@@ -596,17 +596,9 @@ String EditorExportPlatform::get_official_debugsymbols_file_name(const String &p
 
 String EditorExportPlatform::find_export_template(const String &p_template_file_name, String *r_err) const {
 #ifdef BEBIX
-	if (CppProject::enabled()) {
-		String file;
-		if (p_template_file_name == "windows_release_x86_64.exe") {
-			file = "godot.windows.template_release.x86_64.llvm.exe";
-		} else if (p_template_file_name == "web_dlink_nothreads_release.zip") {
-			file = "godot.web.template_release.wasm32.nothreads.dlink.zip";
-		} else if (p_template_file_name == "android_release.apk" || p_template_file_name == "android_source.zip") {
-			file = p_template_file_name;
-		}
-		const String local = OS::get_singleton()->get_executable_path().get_base_dir().path_join(file);
-		if (!file.is_empty() && FileAccess::exists(local)) {
+	if (CppProject::enabled() && (p_template_file_name == "android_release.apk" || p_template_file_name == "android_debug.apk" || p_template_file_name == "android_source.zip")) {
+		const String local = OS::get_singleton()->get_executable_path().get_base_dir().path_join(p_template_file_name);
+		if (FileAccess::exists(local)) {
 			return local;
 		}
 	}
@@ -1315,10 +1307,6 @@ Error EditorExportPlatform::_export_project_files(const Ref<EditorExportPreset> 
 }
 
 Error EditorExportPlatform::export_project_files(const Ref<EditorExportPreset> &p_preset, bool p_debug, SaveFileFunction p_save_func, RemoveFileFunction p_remove_func, void *p_udata, SaveSharedObjectFunction p_so_func) {
-	if (CppProject::enabled() && !CppProject::build_export(p_preset)) {
-		add_message(EXPORT_MESSAGE_ERROR, "godot-cpp", TTR("Could not build the game's GDExtension. See the build log."));
-		return ERR_COMPILATION_FAILED;
-	}
 	//figure out paths of files that will be exported
 	HashSet<String> paths;
 	Vector<String> path_remaps;
@@ -1365,15 +1353,27 @@ Error EditorExportPlatform::export_project_files(const Ref<EditorExportPreset> &
 		}
 	}
 
-	if (CppProject::enabled()) {
-		paths.insert(CppProject::EXTENSION);
-	}
 	//add native icons to non-resource include list
 	_edit_filter_list(paths, String("*.icns"), false);
 	_edit_filter_list(paths, String("*.ico"), false);
 
 	_edit_filter_list(paths, p_preset->get_include_filter(), false);
 	_edit_filter_list(paths, p_preset->get_exclude_filter(), true);
+
+	// The editor's game library is linked into the template. The filtered
+	// extension list must still retain unrelated dynamic extensions.
+	paths.erase(CppProject::EXTENSION);
+	if (CppProject::enabled()) {
+		Vector<String> sources;
+		for (const String &path : paths) {
+			if (CppProject::is_source(path)) {
+				sources.push_back(path);
+			}
+		}
+		for (const String &source : sources) {
+			paths.erase(source);
+		}
+	}
 
 	// Ignore import files, since these are automatically added to the jar later with the resources
 	_edit_filter_list(paths, String("*.import"), true);

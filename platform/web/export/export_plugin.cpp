@@ -238,7 +238,7 @@ Error EditorExportPlatformWeb::_build_pwa(const Ref<EditorExportPreset> &p_prese
 	// Service worker
 	const String dir = p_path.get_base_dir();
 	const String name = p_path.get_file().get_basename();
-	bool extensions = CppProject::enabled() || p_preset->get("variant/extensions_support");
+	bool extensions = p_preset->get("variant/extensions_support");
 	bool ensure_crossorigin_isolation_headers = (bool)p_preset->get("progressive_web_app/ensure_cross_origin_isolation_headers");
 	HashMap<String, String> replaces;
 	replaces["___GODOT_VERSION___"] = String::num_int64(OS::get_singleton()->get_unix_time()) + "|" + String::num_int64(OS::get_singleton()->get_ticks_usec());
@@ -364,7 +364,7 @@ void EditorExportPlatformWeb::get_preset_features(const Ref<EditorExportPreset> 
 	} else {
 		r_features->push_back("nothreads");
 	}
-	if (CppProject::enabled() || p_preset->get("variant/extensions_support").operator bool()) {
+	if (p_preset->get("variant/extensions_support").operator bool()) {
 		r_features->push_back("web_extensions");
 	} else {
 		r_features->push_back("web_noextensions");
@@ -436,12 +436,12 @@ bool EditorExportPlatformWeb::has_valid_export_configuration(const Ref<EditorExp
 
 	String err;
 	bool valid = false;
-	bool extensions = CppProject::enabled() || p_preset->get("variant/extensions_support");
+	bool extensions = p_preset->get("variant/extensions_support");
 	bool thread_support = (bool)p_preset->get("variant/thread_support");
 
 	// Look for export templates (first official, and if defined custom templates).
-	bool dvalid = exists_export_template(_get_template_name(extensions, thread_support, true), &err);
-	bool rvalid = exists_export_template(_get_template_name(extensions, thread_support, false), &err);
+	bool dvalid = CppProject::enabled() || exists_export_template(_get_template_name(extensions, thread_support, true), &err);
+	bool rvalid = CppProject::enabled() || exists_export_template(_get_template_name(extensions, thread_support, false), &err);
 
 	if (p_preset->get("custom_template/debug") != "") {
 		dvalid = FileAccess::exists(p_preset->get("custom_template/debug"));
@@ -520,8 +520,22 @@ Error EditorExportPlatformWeb::export_project(const Ref<EditorExportPreset> &p_p
 	// Find the correct template
 	String template_path = p_debug ? custom_debug : custom_release;
 	template_path = template_path.strip_edges();
-	if (template_path.is_empty()) {
-		bool extensions = CppProject::enabled() || p_preset->get("variant/extensions_support");
+	if (!CppProject::prepare_export()) {
+		return ERR_COMPILATION_FAILED;
+	}
+	if (CppProject::enabled()) {
+		if (!template_path.is_empty()) {
+			add_message(EXPORT_MESSAGE_ERROR, "C++", TTR("Clear the custom Web template to link the C++ game into WebAssembly."));
+			return ERR_UNCONFIGURED;
+		}
+		const bool threaded = p_preset->get("variant/thread_support");
+		template_path = CppProject::build_export(threaded ? "web.threads.wasm32" : "web.nothreads.wasm32", p_debug, p_preset->get("variant/extensions_support"));
+		if (template_path.is_empty()) {
+			add_message(EXPORT_MESSAGE_ERROR, "C++", TTR("Could not link the game's WebAssembly module. See Output for details."));
+			return ERR_COMPILATION_FAILED;
+		}
+	} else if (template_path.is_empty()) {
+		bool extensions = p_preset->get("variant/extensions_support");
 		bool thread_support = (bool)p_preset->get("variant/thread_support");
 		template_path = find_export_template(_get_template_name(extensions, thread_support, p_debug));
 	}

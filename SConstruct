@@ -254,6 +254,7 @@ opts.Add(BoolVariable("fast_unsafe", "Enable unsafe options for faster increment
 opts.Add(BoolVariable("ninja", "Use the ninja backend for faster rebuilds", False))
 opts.Add(BoolVariable("ninja_auto_run", "Run ninja automatically after generating the ninja file", True))
 opts.Add("ninja_file", "Path to the generated ninja file", "build.ninja")
+opts.Add(BoolVariable("bebix_static_game", "Link the staged Bebix game archives into a template", False))
 opts.Add(BoolVariable("bebix_ninja", "Use the Bebix profile's incremental Ninja build", False))
 opts.Add(BoolVariable("compiledb", "Generate compilation DB (`compile_commands.json`) for external tools", False))
 opts.Add(BoolVariable("compiledb_gen_only", "Exit after building the compilation database", False))
@@ -1086,6 +1087,13 @@ if not env["threads"]:
     suffix += ".nothreads"
 
 suffix += env.extra_suffix
+if env["bebix_static_game"]:
+    if not env["bebix"] or env.editor_build:
+        print_error("Static games require a Bebix export template.")
+        Exit(255)
+    # Do not reuse or overwrite the ordinary templates, objects or libraries.
+    suffix += ".linked"
+    env.Append(CPPDEFINES=["BEBIX_STATIC_GAME"])
 
 sys.path.remove(tmppath)
 sys.modules.pop("detect")
@@ -1282,6 +1290,12 @@ if "cpp_compiler_launcher" in env:
 
 # Build subdirs, the build order is dependent on link order.
 Export("env")
+
+if env["bebix_static_game"]:
+    # Engine archives are prepended below. Resolve the game entry point first,
+    # then its godot-cpp symbols, before the platform runtime libraries.
+    stage = env.Dir("#bin/linked/" + suffix.lstrip("."))
+    env.Prepend(LIBS=[stage.File("game.a"), stage.File("bindings.a")])
 
 SConscript("core/SCsub")
 SConscript("servers/SCsub")

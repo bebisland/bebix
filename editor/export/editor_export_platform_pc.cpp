@@ -36,6 +36,7 @@
 #include "core/io/zip_io.h"
 #include "core/os/os.h"
 #include "core/os/shared_object.h"
+#include "editor/script/cpp_project.h"
 #include "scene/resources/image_texture.h" // IWYU pragma: keep. Misdetection of `logo`.
 
 void EditorExportPlatformPC::get_preset_features(const Ref<EditorExportPreset> &p_preset, List<String> *r_features) const {
@@ -122,10 +123,11 @@ bool EditorExportPlatformPC::has_valid_export_configuration(const Ref<EditorExpo
 
 	// Look for export templates (first official, and if defined custom templates).
 	String arch = p_preset->get("binary_format/architecture");
-	String dtemplate_path = find_export_template(get_template_file_name("debug", arch), &err);
-	String rtemplate_path = find_export_template(get_template_file_name("release", arch), &err);
-	bool dvalid = dtemplate_path != "";
-	bool rvalid = rtemplate_path != "";
+	const bool linked = CppProject::enabled() && arch == "x86_64" && (get_os_name() == "Windows" || get_os_name() == "Linux");
+	String dtemplate_path = linked ? String() : find_export_template(get_template_file_name("debug", arch), &err);
+	String rtemplate_path = linked ? String() : find_export_template(get_template_file_name("release", arch), &err);
+	bool dvalid = linked || !dtemplate_path.is_empty();
+	bool rvalid = linked || !rtemplate_path.is_empty();
 
 	String dcustom_template_path = p_preset->get("custom_template/debug");
 	dcustom_template_path = dcustom_template_path.strip_edges();
@@ -149,7 +151,7 @@ bool EditorExportPlatformPC::has_valid_export_configuration(const Ref<EditorExpo
 
 	// Warn if the debug symbols for the effectively used  files are not found.
 	int debug_symbol_mode = p_preset->get("debug/export_debug_symbols");
-	if (debug_symbol_mode > 0) {
+	if (!linked && debug_symbol_mode > 0) {
 		if (dvalid) {
 			check_export_template_debugsymbols(dtemplate_path, &err);
 		}
@@ -313,7 +315,20 @@ Error EditorExportPlatformPC::prepare_template(const Ref<EditorExportPreset> &p_
 
 	template_path = template_path.strip_edges();
 
-	if (template_path.is_empty()) {
+	if (!CppProject::prepare_export()) {
+		return ERR_COMPILATION_FAILED;
+	}
+	if (CppProject::enabled()) {
+		if (!template_path.is_empty() || String(p_preset->get("binary_format/architecture")) != "x86_64" || (get_os_name() != "Windows" && get_os_name() != "Linux")) {
+			add_message(EXPORT_MESSAGE_ERROR, "C++", TTR("Static C++ export requires Windows or Linux x86_64 with no custom template."));
+			return ERR_UNCONFIGURED;
+		}
+		template_path = CppProject::build_export(get_os_name().to_lower() + ".x86_64", p_debug);
+		if (template_path.is_empty()) {
+			add_message(EXPORT_MESSAGE_ERROR, "C++", TTR("Could not link the game executable. See Output for details."));
+			return ERR_COMPILATION_FAILED;
+		}
+	} else if (template_path.is_empty()) {
 		template_path = find_export_template(get_template_file_name(p_debug ? "debug" : "release", p_preset->get("binary_format/architecture")));
 	}
 

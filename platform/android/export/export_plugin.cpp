@@ -50,6 +50,7 @@
 #include "editor/export/export_template_manager.h"
 #include "editor/file_system/editor_paths.h"
 #include "editor/import/resource_importer_texture_settings.h"
+#include "editor/script/cpp_project.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/image_texture.h"
@@ -3558,6 +3559,25 @@ Error EditorExportPlatformAndroid::export_project_helper(const Ref<EditorExportP
 		return ERR_UNCONFIGURED;
 	}
 
+	if (!CppProject::prepare_export()) {
+		return ERR_COMPILATION_FAILED;
+	}
+	HashMap<String, String> linked_engines;
+	if (CppProject::enabled()) {
+		if (export_format == EXPORT_FORMAT_AAR || enabled_abis.is_empty()) {
+			add_message(EXPORT_MESSAGE_ERROR, "C++", TTR("Choose APK or AAB and at least one architecture for a statically linked game."));
+			return ERR_UNCONFIGURED;
+		}
+		for (const ABI &abi : enabled_abis) {
+			const String library = CppProject::build_export("android." + abi.arch, p_debug);
+			if (library.is_empty()) {
+				add_message(EXPORT_MESSAGE_ERROR, "C++", vformat(TTR("Could not link the Android engine for %s."), abi.abi));
+				return ERR_COMPILATION_FAILED;
+			}
+			linked_engines.insert(abi.abi, library);
+		}
+	}
+
 	if (use_gradle_build) {
 		if (ep.step(TTR("Starting gradle build..."), 0)) {
 			return ERR_SKIP;
@@ -3768,6 +3788,16 @@ Error EditorExportPlatformAndroid::export_project_helper(const Ref<EditorExportP
 		String combined_android_dependencies_maven_repos = String("|").join(android_dependencies_maven_repos);
 
 		List<String> cmdline;
+		if (!linked_engines.is_empty()) {
+			const String mode = p_debug ? "debug" : "release";
+			cmdline.push_back("--init-script");
+			cmdline.push_back(CppProject::android_link_script());
+			cmdline.push_back("-PbebixMode=" + mode);
+			cmdline.push_back("-PbebixLinkedAar=" + ProjectSettings::get_singleton()->globalize_path("res://.godot/cpp/static/" + mode + "/game.aar"));
+			for (const KeyValue<String, String> &entry : linked_engines) {
+				cmdline.push_back("-PbebixNative." + entry.key + "=" + entry.value);
+			}
+		}
 		cmdline.push_back("validateJavaVersion");
 		if (clean_build_required) {
 			cmdline.push_back("clean");
@@ -4094,7 +4124,15 @@ Error EditorExportPlatformAndroid::export_project_helper(const Ref<EditorExportP
 			bool enabled = false;
 			for (int i = 0; i < enabled_abis.size(); ++i) {
 				if (file.begins_with("lib/" + enabled_abis[i].abi + "/")) {
-					invalid_abis.erase(enabled_abis[i]);
+					const String &abi = enabled_abis[i].abi;
+					if (linked_engines.is_empty()) {
+						invalid_abis.erase(enabled_abis[i]);
+					} else if (file == "lib/" + abi + "/libgodot_android.so") {
+						data = FileAccess::get_file_as_bytes(linked_engines[abi]);
+						if (!data.is_empty()) {
+							invalid_abis.erase(enabled_abis[i]);
+						}
+					}
 					enabled = true;
 					break;
 				}

@@ -325,10 +325,20 @@ void GDExtensionManager::_reload_all_scripts() {
 }
 #endif // TOOLS_ENABLED
 
+#ifdef BEBIX_STATIC_GAME
+extern "C" GDExtensionBool bebix_game_initialize(GDExtensionInterfaceGetProcAddress, GDExtensionClassLibraryPtr, GDExtensionInitialization *);
+#endif
+
 void GDExtensionManager::load_extensions() {
 	if (Engine::get_singleton()->is_recovery_mode_hint()) {
 		return;
 	}
+
+#ifdef BEBIX_STATIC_GAME
+	const GDExtensionInitializationFunction init = bebix_game_initialize;
+	const GDExtensionPtr<const GDExtensionInitializationFunction> entry(&init);
+	ERR_FAIL_COND_MSG(load_extension_from_function("libgodot://bebix_game", entry) != LOAD_STATUS_OK, "Failed to initialize the statically linked C++ game.");
+#endif
 
 	Ref<FileAccess> f = FileAccess::open(GDExtension::get_extension_list_config_file(), FileAccess::READ);
 	while (f.is_valid() && !f->eof_reached()) {

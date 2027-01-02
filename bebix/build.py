@@ -91,7 +91,7 @@ def setup_cache(target, env, args, ccache):
     return subprocess.check_output([ccache, "--get-config", "cache_dir"], env=env, text=True).strip()
 
 
-def build(output, target, *, arch=None, ndk=None, swappy=None, **environment):
+def build(output, target, *, arch=None, ndk=None, swappy=None, linked_options=None, **environment):
     profile = PROFILES.get(target, target)
     path = ROOT / "bebix/profiles" / f"{profile}.py"
     if not path.is_file():
@@ -120,6 +120,12 @@ def build(output, target, *, arch=None, ndk=None, swappy=None, **environment):
         if ccache and ndk.is_dir():
             ndk = android_overlay(ndk, arch, ccache, env)
         args.extend([f"arch={arch}", f"swappy={swappy}", f"android_ndk_root={ndk}", "target=template_release"])
+
+    if linked_options:
+        name += "-linked"
+        overrides = {option.partition("=")[0] for option in linked_options}
+        args = [arg for arg in args if arg.partition("=")[0] not in overrides]
+        args.extend(["bebix_static_game=yes", *linked_options])
 
     use_lld = target == "linux" and shutil.which("ld.lld")
     if use_lld:

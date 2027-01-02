@@ -976,7 +976,9 @@ void EditorNode::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_PROCESS: {
-			CppProject::process();
+			if (export_defer.preset.is_empty()) {
+				CppProject::process();
+			}
 			if (editor_data.is_scene_changed(-1)) {
 				scene_tabs->update_scene_tabs();
 			}
@@ -1499,7 +1501,10 @@ void EditorNode::_fs_changed() {
 					if (export_defer.android_build_template) {
 						export_template_manager->install_android_template(export_preset);
 					}
-					if (!platform->can_export(export_preset, config_error, missing_templates, export_defer.debug)) {
+					// Discover scripts before template validation on a clean checkout.
+					if (!CppProject::prepare_export()) {
+						err = ERR_COMPILATION_FAILED;
+					} else if (!platform->can_export(export_preset, config_error, missing_templates, export_defer.debug)) {
 						ERR_PRINT(vformat("Cannot export project with preset \"%s\" due to configuration errors:\n%s", preset_name, config_error));
 						err = missing_templates ? ERR_FILE_NOT_FOUND : ERR_UNCONFIGURED;
 					} else {

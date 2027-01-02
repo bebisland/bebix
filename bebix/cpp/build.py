@@ -1,4 +1,4 @@
-"""Generate and build a standard godot-cpp GDExtension for a Bebix project."""
+"""Build godot-cpp scripts for live editing or a statically linked game."""
 
 import argparse
 import filecmp
@@ -35,7 +35,7 @@ REGISTRATIONS
 
 static void uninitialize(ModuleInitializationLevel) {}
 
-extern "C" GDExtensionBool GDE_EXPORT game_library_init(
+extern "C" GDExtensionBool ENTRY_POINT(
         GDExtensionInterfaceGetProcAddress get_proc, GDExtensionClassLibraryPtr library,
         GDExtensionInitialization *init) {
     GDExtensionBinding::InitObject bindings(get_proc, library, init);
@@ -410,6 +410,8 @@ void {name}::_process(double delta) {{
 def build(args):
     root = Path(args.project).resolve()
     scripts = prepare(root)
+    if args.static and not scripts:
+        raise SystemExit("No C++ scripts found for static export.")
     if args.sync and not scripts:
         return
     setup(update=False)
@@ -424,6 +426,19 @@ def build(args):
         "Ninja" if args.backend == "ninja" or (args.backend == "auto" and shutil.which("ninja")) else "Unix Makefiles"
     )
     folder = root / ".godot/cpp" / target
+    if args.static:
+        mode = "debug" if args.debug else "release"
+        folder = root / CACHE / "static" / mode / target
+        if args.dlink:
+            folder /= "dlink"
+        filenames = {
+            "windows": "game.exe",
+            "linux": "game",
+            "web": "game.zip",
+            "android": "libgodot_android.so",
+        }
+        destination = folder / filenames[target.partition(".")[0]]
+        folder /= "build"
     if generator != "Ninja":
         folder /= "make"
     if target.startswith("linux") and args.compiler != "c++":
@@ -446,7 +461,9 @@ def build(args):
         registrations.append(f"    GDREGISTER_RUNTIME_CLASS({name});")
         if source.suffix == ".cpp" and script_header(source) != source:
             sources.append(f"  [[{source}]]")
-    write(folder / "register.cpp", includes + ENTRY.replace("REGISTRATIONS", "\n".join(registrations)))
+    symbol = "bebix_game_initialize" if args.static else "GDE_EXPORT game_library_init"
+    entry = ENTRY.replace("ENTRY_POINT", symbol).replace("REGISTRATIONS", "\n".join(registrations))
+    write(folder / "register.cpp", includes + entry)
     write(folder / "sources.cmake", "set(GAME_SOURCES\n" + "\n".join(sources) + "\n)\n")
     options = {
         "BINDINGS": BINDINGS,
@@ -456,6 +473,14 @@ def build(args):
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "CMAKE_CXX_COMPILER_LAUNCHER": "ccache" if args.ccache else "",
     }
+    if args.static:
+        options.update(
+            BEBIX_STATIC_GAME="ON",
+            BEBIX_DLINK="ON" if args.dlink else "OFF",
+            GODOTCPP_USE_HOT_RELOAD="OFF",
+            GODOTCPP_TARGET="template_debug" if args.debug else "template_release",
+        )
+    ndk = None
     command = ["cmake"]
     if target.startswith("windows"):
         tools = Path(os.environ.get("LLVM_MINGW_ROOT", "/opt/llvm-mingw")) / "bin"
@@ -470,8 +495,9 @@ def build(args):
             os.environ.get("ANDROID_NDK_HOME")
             or Path(args.sdk or os.environ.get("ANDROID_HOME", "")) / "ndk/29.0.14206865"
         )
+        ndk = Path(ndk).resolve()
         options.update(
-            CMAKE_TOOLCHAIN_FILE=Path(ndk) / "build/cmake/android.toolchain.cmake",
+            CMAKE_TOOLCHAIN_FILE=ndk / "build/cmake/android.toolchain.cmake",
             ANDROID_ABI=ABIS[target.split(".")[1]],
             ANDROID_PLATFORM="android-24",
             ANDROID_STL="c++_shared",
@@ -495,8 +521,13 @@ def build(args):
         subprocess.run(["cmake", "--build", folder, "--parallel", str(args.jobs)], check=True)
     finally:
         # CMake may regenerate the database before a source file fails to compile.
-        if target == "linux.x86_64":
+        if not args.static and target == "linux.x86_64":
             configure_clangd(root, folder, scripts)
+    if args.static:
+        from static_export import link_template
+
+        link_template(args, folder, destination, ndk)
+        return
     destination = output / library
     if not destination.exists() or not filecmp.cmp(folder / library, destination, shallow=False):
         temporary = output / (library + ".tmp")
@@ -512,6 +543,9 @@ def build(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("project", nargs="?")
+    parser.add_argument("--static", action="store_true")
+    parser.add_argument("--debug", action="store_true")
+    parser.add_argument("--dlink", action="store_true")
     parser.add_argument("--editor-log")
     parser.add_argument("--sync", action="store_true")
     parser.add_argument("--prepare", action="store_true")
