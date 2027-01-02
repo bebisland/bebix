@@ -139,6 +139,7 @@
 #include "editor/script/cpp_project.h"
 #include "editor/script/editor_script.h"
 #include "editor/script/find_in_files.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/script/script_text_editor.h"
 #include "editor/script/text_editor.h"
 #include "editor/settings/editor_build_profile.h"
@@ -1816,6 +1817,14 @@ Error EditorNode::load_resource(const String &p_resource, bool p_ignore_broken_d
 
 	Ref<Resource> res;
 	if (force_textfile_extensions.has(p_resource.get_extension())) {
+		// C++ sources are TextFiles. Route explicit opens before a cached resource
+		// or an internal document tab can take over the request.
+		if ((p_resource.has_extension("cpp") || p_resource.has_extension("h") || p_resource.has_extension("hpp")) &&
+				bool(EDITOR_GET("text_editor/external/use_external_editor")) && FileAccess::exists(p_resource) &&
+				ScriptEditorPlugin::open_in_external_editor(ProjectSettings::get_singleton()->globalize_path(p_resource), 0, 0)) {
+			return OK;
+		}
+
 		const String resource_type = ResourceLoader::get_resource_type(p_resource);
 		if (resource_type != "Translation" && ResourceLoader::exists(p_resource, "")) {
 			res = ResourceLoader::load(p_resource, "", ResourceFormatLoader::CACHE_MODE_REUSE, &err);
