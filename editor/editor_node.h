@@ -331,6 +331,7 @@ private:
 
 	bool exiting = false;
 	bool dimmed = false;
+	bool play_mode_active = false;
 
 	DisplayServerEnums::WindowMode prev_mode = DisplayServerEnums::WINDOW_MODE_MAXIMIZED;
 	int old_split_ofs = 0;
@@ -631,6 +632,7 @@ private:
 	void _quick_opened(const String &p_file_path);
 	void _open_command_palette();
 
+	void _update_editor_play_mode_tint();
 	void _project_run_started();
 	void _project_run_stopped();
 

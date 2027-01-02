@@ -1176,6 +1176,8 @@ void EditorNode::_notification(int p_what) {
 		} break;
 
 		case EditorSettings::NOTIFICATION_EDITOR_SETTINGS_CHANGED: {
+			_update_editor_play_mode_tint();
+
 			if (EditorSettings::get_singleton()->check_changed_settings_in_group("filesystem/file_dialog")) {
 				FileDialog::set_default_show_hidden_files(EDITOR_GET("filesystem/file_dialog/show_hidden_files"));
 				FileDialog::set_default_display_mode(EDITOR_GET("filesystem/file_dialog/display_mode"));
@@ -5762,6 +5764,9 @@ void EditorNode::_quick_opened(const String &p_file_path) {
 }
 
 void EditorNode::_project_run_started() {
+	play_mode_active = true;
+	_update_editor_play_mode_tint();
+
 	if (bool(EDITOR_GET("run/output/always_clear_output_on_play"))) {
 		log->clear();
 	}
@@ -5775,6 +5780,9 @@ void EditorNode::_project_run_started() {
 }
 
 void EditorNode::_project_run_stopped() {
+	play_mode_active = false;
+	_update_editor_play_mode_tint();
+
 	int action_on_stop = EDITOR_GET("run/bottom_panel/action_on_stop");
 	if (action_on_stop == ACTION_ON_STOP_CLOSE_BUTTOM_PANEL) {
 		bottom_panel->hide_bottom_panel();
@@ -7983,7 +7991,23 @@ void EditorNode::_open_imported() {
 
 void EditorNode::dim_editor(bool p_dimming) {
 	dimmed = p_dimming;
-	gui_base->set_modulate(p_dimming ? Color(0.5, 0.5, 0.5) : Color(1, 1, 1));
+	_update_editor_play_mode_tint();
+}
+
+void EditorNode::_update_editor_play_mode_tint() {
+	if (!gui_base) {
+		return;
+	}
+
+	Color tint = Color(1, 1, 1);
+	if (play_mode_active) {
+		tint = EDITOR_GET("interface/theme/play_mode_tint");
+	}
+	if (dimmed) {
+		tint *= Color(0.5, 0.5, 0.5);
+	}
+
+	gui_base->set_modulate(tint);
 }
 
 bool EditorNode::is_editor_dimmed() const {

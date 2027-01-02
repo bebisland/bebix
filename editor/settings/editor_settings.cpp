@@ -618,6 +618,7 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
 	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, "interface/inspector/color_picker_show_intensity", true, "");
 
 	// Theme
+	EDITOR_SETTING(Variant::COLOR, PROPERTY_HINT_COLOR_NO_ALPHA, "interface/theme/play_mode_tint", Color(1, 0.8, 0.8), "")
 #ifdef LINUXBSD_ENABLED
 	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_ENUM, "interface/theme/palette_source", "GTK", "Off,GTK,Qt,Matugen")
 	EDITOR_SETTING(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, "interface/theme/matugen_source_image", "", "*.png,*.jpg,*.jpeg,*.webp")
