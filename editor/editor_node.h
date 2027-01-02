@@ -332,6 +332,7 @@ private:
 	bool exiting = false;
 	bool dimmed = false;
 	bool play_mode_active = false;
+	bool play_mode_embedded = false;
 
 	DisplayServerEnums::WindowMode prev_mode = DisplayServerEnums::WINDOW_MODE_MAXIMIZED;
 	int old_split_ofs = 0;

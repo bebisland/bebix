@@ -5765,10 +5765,16 @@ void EditorNode::_quick_opened(const String &p_file_path) {
 
 void EditorNode::_project_run_started() {
 	play_mode_active = true;
+	GameView *game_view = GameView::get_singleton();
+	play_mode_embedded = game_view && game_view->is_embedded_play_mode() && !project_run_bar->is_running_natively();
 	_update_editor_play_mode_tint();
 
 	if (bool(EDITOR_GET("run/output/always_clear_output_on_play"))) {
 		log->clear();
+	}
+
+	if (play_mode_embedded) {
+		return;
 	}
 
 	int action_on_play = EDITOR_GET("run/bottom_panel/action_on_play");
@@ -5782,6 +5788,11 @@ void EditorNode::_project_run_started() {
 void EditorNode::_project_run_stopped() {
 	play_mode_active = false;
 	_update_editor_play_mode_tint();
+
+	if (play_mode_embedded) {
+		play_mode_embedded = false;
+		return;
+	}
 
 	int action_on_stop = EDITOR_GET("run/bottom_panel/action_on_stop");
 	if (action_on_stop == ACTION_ON_STOP_CLOSE_BUTTOM_PANEL) {
@@ -8000,8 +8011,7 @@ void EditorNode::_update_editor_play_mode_tint() {
 	}
 
 	Color tint = Color(1, 1, 1);
-	GameView *game_view = GameView::get_singleton();
-	if (play_mode_active && game_view && game_view->is_embedded_play_mode()) {
+	if (play_mode_active && play_mode_embedded) {
 		tint = EDITOR_GET("interface/theme/play_mode_tint");
 	}
 	if (dimmed) {

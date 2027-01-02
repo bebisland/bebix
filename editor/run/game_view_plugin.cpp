@@ -625,6 +625,12 @@ void GameView::_play_pressed() {
 
 	if (!window_wrapper->get_window_enabled()) {
 		screen_index_before_start = EditorNode::get_singleton()->get_editor_main_screen()->get_current_tab();
+		if (is_embedded_play_mode()) {
+			restore_play_layout = true;
+			play_mode_was_distraction_free = EditorNode::get_singleton()->is_distraction_free_mode_enabled();
+			play_mode_was_bottom_panel_expanded = EditorNode::get_bottom_panel()->is_expanded();
+			play_mode_bottom_panel_tab = EditorNode::get_bottom_panel()->get_current_tab();
+		}
 	}
 
 	if (embed_on_play && _get_embed_available() == EMBED_AVAILABLE) {
@@ -637,6 +643,10 @@ void GameView::_play_pressed() {
 			EditorDockManager::get_singleton()->force_focus_dock(game_dock);
 			// Reset the normal size of the bottom panel when fully expanded.
 			EditorNode::get_singleton()->get_bottom_panel()->set_expanded(false);
+			if (restore_play_layout) {
+				EditorNode::get_bottom_panel()->hide_bottom_panel();
+				EditorNode::get_singleton()->set_distraction_free_mode(true);
+			}
 
 			if (embedded_process->get_focus_mode_with_override() != FOCUS_NONE) {
 				embedded_process->grab_focus();
@@ -668,6 +678,13 @@ void GameView::_stop_pressed() {
 	if (screen_index_before_start >= 0 && EditorNode::get_singleton()->get_editor_main_screen()->get_current_tab_control() == game_dock) {
 		// We go back to the screen where the user was before starting the game.
 		EditorNode::get_singleton()->get_editor_main_screen()->set_current_tab(screen_index_before_start);
+	}
+
+	if (restore_play_layout) {
+		EditorNode::get_singleton()->set_distraction_free_mode(play_mode_was_distraction_free);
+		EditorNode::get_bottom_panel()->set_expanded(play_mode_was_bottom_panel_expanded);
+		EditorNode::get_bottom_panel()->set_current_tab(play_mode_bottom_panel_tab);
+		restore_play_layout = false;
 	}
 
 	screen_index_before_start = -1;

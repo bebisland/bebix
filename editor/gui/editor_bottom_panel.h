@@ -97,6 +97,7 @@ public:
 	void hide_bottom_panel();
 	void toggle_last_opened_bottom_panel();
 	void set_expanded(bool p_expanded);
+	bool is_expanded() const { return expand_button->is_pressed(); }
 	void _theme_changed();
 	bool is_locked() const { return lock_panel_switching; }
 

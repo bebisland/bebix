@@ -192,6 +192,10 @@ class GameView : public VBoxContainer {
 
 	bool embed_on_play = true;
 	bool make_floating_on_play = true;
+	bool restore_play_layout = false;
+	bool play_mode_was_distraction_free = false;
+	bool play_mode_was_bottom_panel_expanded = false;
+	int play_mode_bottom_panel_tab = -1;
 	EmbedSizeMode embed_size_mode = SIZE_MODE_STRETCH;
 	bool paused = false;
 	Size2 size_paused;
@@ -322,7 +326,7 @@ public:
 	_FORCE_INLINE_ static GameView *get_singleton() { return singleton; }
 	_FORCE_INLINE_ static EditorDock *get_dock() { return dock_singleton; }
 
-	bool is_embedded_play_mode() const { return embed_on_play && !make_floating_on_play; }
+	bool is_embedded_play_mode() { return is_feature_enabled && embed_on_play && !make_floating_on_play && _get_embed_available() == EMBED_AVAILABLE; }
 
 	void set_window_layout(Ref<ConfigFile> p_layout);
 	void get_window_layout(Ref<ConfigFile> p_layout);
