@@ -938,6 +938,15 @@ bool EditorNode::_is_project_data_missing() {
 	return false;
 }
 
+static String _project_rendering_method() {
+#ifdef BEBIX
+	if (GLOBAL_GET("rendering/rendering_device/driver") == "opengl3") {
+		return "gl_compatibility";
+	}
+#endif // BEBIX
+	return String(GLOBAL_GET("rendering/renderer/rendering_method")).to_lower();
+}
+
 void EditorNode::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_TRANSLATION_CHANGED: {
@@ -945,7 +954,7 @@ void EditorNode::_notification(int p_what) {
 			callable_mp(this, &EditorNode::_titlebar_resized).call_deferred();
 
 			// The rendering method selector.
-			const String current_renderer_ps = String(GLOBAL_GET("rendering/renderer/rendering_method")).to_lower();
+			const String current_renderer_ps = _project_rendering_method();
 			const String current_renderer_os = OS::get_singleton()->get_current_rendering_method().to_lower();
 			if (current_renderer_ps == current_renderer_os) {
 				for (int i = 0; i < renderer->get_item_count(); i++) {
@@ -8093,7 +8102,7 @@ void EditorNode::_update_renderer_color() {
 
 void EditorNode::_renderer_selected(int p_index) {
 	const String rendering_method = renderer->get_item_metadata(p_index);
-	const String current_renderer = GLOBAL_GET("rendering/renderer/rendering_method");
+	const String current_renderer = _project_rendering_method();
 	if (rendering_method == current_renderer) {
 		return;
 	}
@@ -8140,6 +8149,12 @@ String EditorNode::_to_rendering_method_display_name(const String &p_rendering_m
 }
 
 void EditorNode::_set_renderer_name_save_and_restart(const String &p_rendering_method) {
+#ifdef BEBIX
+	// Switching back to Forward+ or Mobile also leaves an explicit OpenGL selection.
+	if (p_rendering_method != "gl_compatibility" && GLOBAL_GET("rendering/rendering_device/driver") == "opengl3") {
+		ProjectSettings::get_singleton()->set("rendering/rendering_device/driver", "vulkan");
+	}
+#endif // BEBIX
 	ProjectSettings::get_singleton()->set("rendering/renderer/rendering_method", p_rendering_method);
 
 	if (p_rendering_method == "mobile" || p_rendering_method == "gl_compatibility") {
@@ -9526,7 +9541,7 @@ EditorNode::EditorNode() {
 		title_bar->add_child(right_menu_spacer);
 	}
 
-	const String current_renderer_ps = String(GLOBAL_GET("rendering/renderer/rendering_method")).to_lower();
+	const String current_renderer_ps = _project_rendering_method();
 	const String current_renderer_os = OS::get_singleton()->get_current_rendering_method().to_lower();
 
 	// Add the renderers name to the UI.

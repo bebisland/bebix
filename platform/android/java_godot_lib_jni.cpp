@@ -594,8 +594,8 @@ JNIEXPORT jobjectArray JNICALL Java_org_godotengine_godot_GodotLib_getRendererIn
 #ifdef VULKAN_ENABLED
 	if (rendering_driver_original == "vulkan" && !DisplayServerAndroid::check_vulkan_global_context(p_vulkan_requirements_met)) {
 		// The Android display server only gets created after this step, so a static check must be used to check for Vulkan
-		// availability instead. If the check fails, it'll fall back to OpenGL3 accordingly if the relevant project setting
-		// is enabled. The Vulkan context created by this check will be reused by the DisplayServer afterwards.
+		// availability instead. If it fails, use OpenGL ES when available. Otherwise, the DisplayServer
+		// reuses the Vulkan context created by this check.
 		rendering_driver_chosen = RenderingServer::get_singleton()->get_current_rendering_driver_name();
 		rendering_method = RenderingServer::get_singleton()->get_current_rendering_method();
 	}

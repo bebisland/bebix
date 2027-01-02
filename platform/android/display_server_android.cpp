@@ -735,16 +735,12 @@ bool DisplayServerAndroid::check_vulkan_global_context(bool p_vulkan_requirement
 			}
 
 #if defined(GLES3_ENABLED)
-			bool fallback_to_opengl3 = GLOBAL_GET("rendering/rendering_device/fallback_to_opengl3");
-			if (fallback_to_opengl3) {
-				WARN_PRINT("Your device does not seem to support Vulkan, switching to OpenGL 3.");
-				OS::get_singleton()->set_current_rendering_driver_name("opengl3", OS::RENDERING_SOURCE_FALLBACK);
-				OS::get_singleton()->set_current_rendering_method("gl_compatibility", OS::RENDERING_SOURCE_FALLBACK);
-			} else
+			WARN_PRINT("Your device does not seem to support Vulkan, switching to OpenGL 3.");
+			OS::get_singleton()->set_current_rendering_driver_name("opengl3", OS::RENDERING_SOURCE_FALLBACK);
+			OS::get_singleton()->set_current_rendering_method("gl_compatibility", OS::RENDERING_SOURCE_FALLBACK);
+#else
+			ERR_PRINT("Failed to initialize Vulkan context.");
 #endif
-			{
-				ERR_PRINT("Failed to initialize Vulkan context.");
-			}
 		}
 
 		rendering_context_global_checked = true;

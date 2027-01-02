@@ -768,7 +768,7 @@ EditorBuildProfile::EditorBuildProfile() {
 		{ "rendering/renderer/rendering_method", { "gl_compatibility" } },
 		{ "rendering/renderer/rendering_method.mobile", { "gl_compatibility" } },
 		{ "rendering/renderer/rendering_method.web", { "gl_compatibility" } },
-		{ "rendering/rendering_device/fallback_to_opengl3", { true } },
+		{ "rendering/rendering_device/driver", { "vulkan", "opengl3" } },
 	};
 	build_option_settings.insert(BUILD_OPTION_OPENGL, settings_opengl);
 

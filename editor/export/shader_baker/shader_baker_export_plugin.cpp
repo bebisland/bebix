@@ -59,12 +59,11 @@ bool ShaderBakerExportPlugin::_is_active(const Vector<String> &p_features) const
 }
 
 bool ShaderBakerExportPlugin::_initialize_container_format(const Ref<EditorExportPlatform> &p_platform, const Ref<EditorExportPreset> &p_preset) {
-#ifndef BEBIX
 	shader_container_driver = p_preset->get_project_setting("rendering/rendering_device/driver");
+	if (shader_container_driver == "opengl3") {
+		return false;
+	}
 	ERR_FAIL_COND_V_MSG(shader_container_driver.is_empty(), false, "Invalid `rendering/rendering_device/driver` setting, disabling shader baking.");
-#else
-	shader_container_driver = "vulkan";
-#endif // BEBIX
 
 	for (Ref<ShaderBakerExportPluginPlatform> platform : platforms) {
 		if (platform->matches_driver(shader_container_driver)) {

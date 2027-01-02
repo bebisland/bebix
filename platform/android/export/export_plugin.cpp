@@ -900,10 +900,10 @@ bool EditorExportPlatformAndroid::_uses_vulkan(const Ref<EditorExportPreset> &p_
 	String rendering_method = get_project_setting(p_preset, "rendering/renderer/rendering_method.mobile");
 #ifndef BEBIX
 	String rendering_driver = get_project_setting(p_preset, "rendering/rendering_device/driver.android");
-	return (rendering_method == "forward_plus" || rendering_method == "mobile") && rendering_driver == "vulkan";
 #else
-	return (rendering_method == "forward_plus" || rendering_method == "mobile");
+	String rendering_driver = get_project_setting(p_preset, "rendering/rendering_device/driver");
 #endif // BEBIX
+	return (rendering_method == "forward_plus" || rendering_method == "mobile") && rendering_driver == "vulkan";
 }
 
 void EditorExportPlatformAndroid::_notification(int p_what) {
@@ -955,19 +955,24 @@ void EditorExportPlatformAndroid::_get_manifest_info(const Ref<EditorExportPrese
 		};
 		r_features.append(vulkan_level);
 
-		// Require vulkan version 1.1 if fallback_to_opengl3 is disabled.
-		bool vulkan_1_1_required = !GLOBAL_GET("rendering/rendering_device/fallback_to_opengl3");
+		// Vulkan is optional because the engine can fall back to OpenGL ES.
 		FeatureInfo vulkan_version = {
 			"android.hardware.vulkan.version", // name
-			vulkan_1_1_required, // required
+			false, // required
 			"0x401000" // version - Encoded value for api version 1.1
 		};
 		r_features.append(vulkan_version);
 	}
 
+	String mobile_renderer = p_preset->get_project_setting("rendering/renderer/rendering_method.mobile");
+#ifdef BEBIX
+	if (p_preset->get_project_setting("rendering/rendering_device/driver") == "opengl3") {
+		mobile_renderer = "gl_compatibility";
+	}
+#endif // BEBIX
 	MetadataInfo rendering_method_metadata = {
 		"org.godotengine.rendering.method",
-		p_preset->get_project_setting("rendering/renderer/rendering_method.mobile")
+		mobile_renderer
 	};
 	r_metadata.append(rendering_method_metadata);
 
@@ -2954,26 +2959,10 @@ bool EditorExportPlatformAndroid::has_valid_project_configuration(const Ref<Edit
 	}
 
 	String current_renderer = get_project_setting(p_preset, "rendering/renderer/rendering_method.mobile");
-	if (current_renderer == "forward_plus") {
+	if (current_renderer == "forward_plus" && _uses_vulkan(p_preset)) {
 		// Warning only, so don't override `valid`.
 		err += vformat(TTR("The \"%s\" renderer is designed for Desktop devices, and is not suitable for Android devices."), current_renderer);
 		err += "\n";
-	}
-
-	if (_uses_vulkan(p_preset)) {
-		String min_sdk_str = p_preset->get("gradle_build/min_sdk");
-		int min_sdk_int = AndroidSDKManager::VULKAN_MIN_SDK_VERSION;
-		if (!min_sdk_str.is_empty()) { // Empty means no override, nothing to do.
-			if (min_sdk_str.is_valid_int()) {
-				min_sdk_int = min_sdk_str.to_int();
-			}
-		}
-		bool fallback_to_opengl3 = GLOBAL_GET("rendering/rendering_device/fallback_to_opengl3");
-		if (min_sdk_int < AndroidSDKManager::VULKAN_MIN_SDK_VERSION && !fallback_to_opengl3) {
-			// Warning only, so don't override `valid`.
-			err += vformat(TTR("\"Min SDK\" should be greater or equal to %d for the \"%s\" renderer."), AndroidSDKManager::VULKAN_MIN_SDK_VERSION, current_renderer);
-			err += "\n";
-		}
 	}
 
 	String package_name = p_preset->get("package/unique_name");

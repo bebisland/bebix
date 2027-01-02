@@ -2413,10 +2413,15 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 		GLOBAL_DEF_RST("rendering/rendering_device/fallback_to_vulkan", true);
 		GLOBAL_DEF_RST("rendering/rendering_device/fallback_to_d3d12", true);
 #else
+		GLOBAL_DEF_RST_BASIC(PropertyInfo(Variant::STRING, "rendering/rendering_device/driver", PROPERTY_HINT_ENUM, "vulkan,opengl3"), "vulkan");
 		GLOBAL_DEF_INTERNAL("rendering/rendering_device/fallback_to_vulkan", true);
 		GLOBAL_DEF_INTERNAL("rendering/rendering_device/fallback_to_d3d12", false);
 #endif // BEBIX
-		GLOBAL_DEF_RST("rendering/rendering_device/fallback_to_opengl3", true);
+		// Drop the obsolete switch from existing projects on their next save.
+		const String legacy_fallback = "rendering/rendering_device/fallback_to_opengl3";
+		if (ProjectSettings::get_singleton()->has_setting(legacy_fallback)) {
+			ProjectSettings::get_singleton()->clear(legacy_fallback);
+		}
 	}
 
 	{
@@ -2700,6 +2705,12 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 	// Default to ProjectSettings default if nothing set on the command line.
 	if (rendering_method.is_empty()) {
 		rendering_method = GLOBAL_GET("rendering/renderer/rendering_method");
+#ifdef BEBIX
+		// An explicit command-line renderer takes priority over the project driver.
+		if (rendering_method != "dummy" && GLOBAL_GET("rendering/rendering_device/driver") == "opengl3") {
+			rendering_method = "gl_compatibility";
+		}
+#endif // BEBIX
 		rendering_method_source = OS::RenderingSource::RENDERING_SOURCE_PROJECT_SETTING;
 	}
 
@@ -2715,6 +2726,7 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 			rendering_driver_source = OS::RenderingSource::RENDERING_SOURCE_PROJECT_SETTING;
 #else
 			rendering_driver = "vulkan";
+			rendering_driver_source = OS::RenderingSource::RENDERING_SOURCE_PROJECT_SETTING;
 #endif // BEBIX
 		}
 	}
