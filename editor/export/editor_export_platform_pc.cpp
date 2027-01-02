@@ -123,7 +123,12 @@ bool EditorExportPlatformPC::has_valid_export_configuration(const Ref<EditorExpo
 
 	// Look for export templates (first official, and if defined custom templates).
 	String arch = p_preset->get("binary_format/architecture");
-	const bool linked = CppProject::enabled() && arch == "x86_64" && (get_os_name() == "Windows" || get_os_name() == "Linux");
+	const bool linked = p_preset->builds_from_source();
+	if (linked && arch != "x86_64") {
+		r_missing_templates = false;
+		r_error = TTR("Bebix desktop builds require x86_64.");
+		return false;
+	}
 	String dtemplate_path = linked ? String() : find_export_template(get_template_file_name("debug", arch), &err);
 	String rtemplate_path = linked ? String() : find_export_template(get_template_file_name("release", arch), &err);
 	bool dvalid = linked || !dtemplate_path.is_empty();
@@ -318,14 +323,14 @@ Error EditorExportPlatformPC::prepare_template(const Ref<EditorExportPreset> &p_
 	if (!CppProject::prepare_export()) {
 		return ERR_COMPILATION_FAILED;
 	}
-	if (CppProject::enabled()) {
+	if (p_preset->builds_from_source()) {
 		if (!template_path.is_empty() || String(p_preset->get("binary_format/architecture")) != "x86_64" || (get_os_name() != "Windows" && get_os_name() != "Linux")) {
-			add_message(EXPORT_MESSAGE_ERROR, "C++", TTR("Static C++ export requires Windows or Linux x86_64 with no custom template."));
+			add_message(EXPORT_MESSAGE_ERROR, "Build", TTR("Source builds require Windows or Linux x86_64."));
 			return ERR_UNCONFIGURED;
 		}
-		template_path = CppProject::build_export(get_os_name().to_lower() + ".x86_64", p_debug);
+		template_path = CppProject::build_export(p_preset->resolve_script_encryption_key(), get_os_name().to_lower() + ".x86_64", p_debug);
 		if (template_path.is_empty()) {
-			add_message(EXPORT_MESSAGE_ERROR, "C++", TTR("Could not link the game executable. See Output for details."));
+			add_message(EXPORT_MESSAGE_ERROR, "Build", TTR("Could not link the game executable. See Output for details."));
 			return ERR_COMPILATION_FAILED;
 		}
 	} else if (template_path.is_empty()) {

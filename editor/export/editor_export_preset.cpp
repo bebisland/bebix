@@ -57,7 +57,28 @@ bool EditorExportPreset::_set(const StringName &p_name, const Variant &p_value) 
 	return false;
 }
 
+bool EditorExportPreset::_source_export_option(const String &p_name, Variant &r_value) const {
+	if (!source_build) {
+		return false;
+	}
+	if (p_name.begins_with("custom_template/") || p_name == "gradle_build/android_source_template" || p_name.begins_with("keystore/debug") || p_name == "application/console_wrapper_icon") {
+		r_value = String();
+	} else if (p_name == "binary_format/embed_pck") {
+		r_value = true;
+	} else if (p_name == "debug/export_console_wrapper" || p_name == "debug/export_debug_symbols") {
+		r_value = 0;
+	} else if (p_name.begins_with("debug/") || p_name == "graphics/opengl_debug") {
+		r_value = false;
+	} else {
+		return false;
+	}
+	return true;
+}
+
 bool EditorExportPreset::_get(const StringName &p_name, Variant &r_ret) const {
+	if (_source_export_option(p_name, r_ret)) {
+		return true;
+	}
 	if (value_overrides.has(p_name)) {
 		r_ret = value_overrides[p_name];
 		return true;
@@ -172,6 +193,10 @@ String EditorExportPreset::_get_property_warning(const StringName &p_name) const
 
 void EditorExportPreset::_get_property_list(List<PropertyInfo> *p_list) const {
 	for (const KeyValue<StringName, PropertyInfo> &E : properties) {
+		Variant fixed;
+		if (_source_export_option(E.key, fixed)) {
+			continue;
+		}
 		if (!value_overrides.has(E.key)) {
 			bool property_visible = platform->get_export_option_visibility(this, E.key);
 			if (!property_visible) {
@@ -622,31 +647,8 @@ Vector<uint8_t> EditorExportPreset::resolve_script_encryption_key() {
 	}
 
 	script_key_resolved.clear();
-	if (key.length() == 64) {
-		script_key_resolved.resize(32);
-		for (int i = 0; i < 32; i++) {
-			int v = 0;
-			if (i * 2 < key.length()) {
-				char32_t ct = key[i * 2];
-				if (is_digit(ct)) {
-					ct = ct - '0';
-				} else if (ct >= 'a' && ct <= 'f') {
-					ct = 10 + ct - 'a';
-				}
-				v |= ct << 4;
-			}
-
-			if (i * 2 + 1 < key.length()) {
-				char32_t ct = key[i * 2 + 1];
-				if (is_digit(ct)) {
-					ct = ct - '0';
-				} else if (ct >= 'a' && ct <= 'f') {
-					ct = 10 + ct - 'a';
-				}
-				v |= ct;
-			}
-			script_key_resolved.write[i] = v;
-		}
+	if (key.length() == 64 && key.is_valid_hex_number(false) && key[0] != '+' && key[0] != '-') {
+		script_key_resolved = key.hex_decode();
 	}
 
 	is_script_key_resolved = true;

@@ -44,7 +44,7 @@ enum class Status { IDLE,
 	FAILED };
 Status status(const String &p_path);
 bool prepare_export();
-String build_export(const String &p_target, bool p_debug, bool p_dlink = false);
+String build_export(const Vector<uint8_t> &p_key, const String &p_target, bool p_debug, bool p_dlink = false);
 String android_link_script();
 String source_path(const StringName &p_class);
 bool is_source(const String &p_path);

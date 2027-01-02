@@ -447,6 +447,7 @@ void ProjectExportDialog::_edit_preset(int p_index) {
 		export_texture_format_error->hide();
 	}
 
+	sections->set_tab_hidden(sections->get_tab_idx_from_control(encryption_tab), current->builds_from_source());
 	String enc_in_filters_str = current->get_enc_in_filters_str();
 	String enc_ex_filters_str = current->get_enc_ex_filters_str();
 	if (!updating_enc_filters) {
@@ -849,7 +850,9 @@ void ProjectExportDialog::_duplicate_preset() {
 	preset->set_enc_ex_filters_str(current->get_enc_ex_filters_str());
 	preset->set_enc_pck(current->get_enc_pck());
 	preset->set_enc_directory(current->get_enc_directory());
-	preset->set_script_encryption_key(current->get_script_encryption_key());
+	if (!preset->builds_from_source()) {
+		preset->set_script_encryption_key(current->get_script_encryption_key());
+	}
 	preset->set_script_export_mode(current->get_script_export_mode());
 
 	for (const KeyValue<StringName, Variant> &E : current->get_values()) {
@@ -1465,10 +1468,9 @@ void ProjectExportDialog::_export_pck_zip_selected(const String &p_path) {
 	ERR_FAIL_COND(platform.is_null());
 
 	const Dictionary &fd_option = export_pck_zip->get_selected_options();
-	bool export_debug = fd_option.get(TTRC("Export With Debug"), true);
+	const bool export_debug = false;
 	bool export_as_patch = fd_option.get(TTRC("Export As Patch"), true);
 
-	EditorSettings::get_singleton()->set_project_metadata("export_options", "export_debug", export_debug);
 	EditorSettings::get_singleton()->set_project_metadata("export_options", "export_as_patch", export_as_patch);
 
 	if (p_path.ends_with(".zip")) {
@@ -1540,10 +1542,8 @@ void ProjectExportDialog::_export_project_to_path(const String &p_path) {
 
 	platform->clear_messages();
 	current->update_value_overrides();
-	Dictionary fd_option = export_project->get_selected_options();
-	bool export_debug = fd_option.get(TTRC("Export With Debug"), true);
+	const bool export_debug = false;
 
-	EditorSettings::get_singleton()->set_project_metadata("export_options", "export_debug", export_debug);
 
 	Error err = platform->export_project(current, export_debug, current->get_export_path(), 0);
 	result_dialog_log->clear();
@@ -1556,23 +1556,12 @@ void ProjectExportDialog::_export_project_to_path(const String &p_path) {
 	exporting = false;
 }
 
-void ProjectExportDialog::_export_all_dialog() {
-	export_all_dialog->show();
-	export_all_dialog->popup_centered(Size2(300, 80));
-}
-
-void ProjectExportDialog::_export_all_dialog_action(const String &p_str) {
-	export_all_dialog->hide();
-
-	_export_all(p_str != "release");
-}
-
-void ProjectExportDialog::_export_all(bool p_debug) {
+void ProjectExportDialog::_export_all() {
 	exporting = true;
 	bool show_dialog = false;
 
 	{ // Scope for the editor progress, we must free it before showing the dialog at the end.
-		String export_target = p_debug ? TTR("Debug") : TTR("Release");
+		String export_target = TTR("Release");
 		EditorProgress ep("exportall", TTR("Exporting All") + " " + export_target, EditorExport::get_singleton()->get_export_preset_count(), true);
 
 		result_dialog_log->clear();
@@ -1593,7 +1582,7 @@ void ProjectExportDialog::_export_all(bool p_debug) {
 
 			platform->clear_messages();
 			preset->update_value_overrides();
-			Error err = platform->export_project(preset, p_debug, preset->get_export_path(), 0);
+			Error err = platform->export_project(preset, false, preset->get_export_path(), 0);
 			if (err == ERR_SKIP) {
 				exporting = false;
 				return;
@@ -1949,13 +1938,13 @@ ProjectExportDialog::ProjectExportDialog() {
 
 	// Encryption export parameters.
 
-	ScrollContainer *sec_scroll_container = memnew(ScrollContainer);
-	sec_scroll_container->set_name(TTRC("Encryption"));
-	sec_scroll_container->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
+	encryption_tab = memnew(ScrollContainer);
+	encryption_tab->set_name(TTRC("Encryption"));
+	encryption_tab->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
 
 	VBoxContainer *sec_vb = memnew(VBoxContainer);
 	sec_vb->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	sec_scroll_container->add_child(sec_vb);
+	encryption_tab->add_child(sec_vb);
 
 	enc_pck = memnew(CheckButton);
 	enc_pck->connect(SceneStringName(toggled), callable_mp(this, &ProjectExportDialog::_enc_pck_changed));
@@ -1999,7 +1988,7 @@ ProjectExportDialog::ProjectExportDialog() {
 	script_key_error->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
 	sec_vb->add_margin_child(TTRC("Encryption Key (256-bits as hexadecimal):"), encryption_hb);
 	sec_vb->add_child(script_key_error);
-	sections->add_child(sec_scroll_container);
+	sections->add_child(encryption_tab);
 
 	seed_input = memnew(LineEdit);
 	seed_input->set_accessibility_name(TTRC("Initialization vector seed"));
@@ -2071,18 +2060,8 @@ ProjectExportDialog::ProjectExportDialog() {
 	// Disable initially before we select a valid preset.
 	export_button->set_disabled(true);
 
-	export_all_dialog = memnew(ConfirmationDialog);
-	export_all_dialog->set_flag(Window::FLAG_RESIZE_DISABLED, true);
-	add_child(export_all_dialog);
-	export_all_dialog->set_title(TTRC("Export All"));
-	export_all_dialog->set_text(TTRC("Choose an export mode:"));
-	export_all_dialog->get_ok_button()->hide();
-	export_all_dialog->add_button(TTRC("Debug"), true, "debug");
-	export_all_dialog->add_button(TTRC("Release"), true, "release");
-	export_all_dialog->connect("custom_action", callable_mp(this, &ProjectExportDialog::_export_all_dialog_action));
-
 	export_all_button = add_button(TTRC("Export All..."), !DisplayServer::get_singleton()->get_swap_cancel_ok(), "export");
-	export_all_button->connect(SceneStringName(pressed), callable_mp(this, &ProjectExportDialog::_export_all_dialog));
+	export_all_button->connect(SceneStringName(pressed), callable_mp(this, &ProjectExportDialog::_export_all));
 	export_all_button->set_disabled(true);
 
 	export_pck_zip = memnew(EditorFileDialog);
@@ -2159,8 +2138,6 @@ ProjectExportDialog::ProjectExportDialog() {
 	add_child(export_project);
 	export_project->connect("file_selected", callable_mp(this, &ProjectExportDialog::_export_project_to_path));
 
-	export_project->add_option(TTRC("Export With Debug"), Vector<String>(), EditorSettings::get_singleton()->get_project_metadata("export_options", "export_debug", true));
-	export_pck_zip->add_option(TTRC("Export With Debug"), Vector<String>(), EditorSettings::get_singleton()->get_project_metadata("export_options", "export_debug", true));
 	export_pck_zip->add_option(TTRC("Export As Patch"), Vector<String>(), EditorSettings::get_singleton()->get_project_metadata("export_options", "export_as_patch", true));
 
 	set_hide_on_ok(false);

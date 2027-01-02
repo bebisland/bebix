@@ -254,6 +254,7 @@ opts.Add(BoolVariable("fast_unsafe", "Enable unsafe options for faster increment
 opts.Add(BoolVariable("ninja", "Use the ninja backend for faster rebuilds", False))
 opts.Add(BoolVariable("ninja_auto_run", "Run ninja automatically after generating the ninja file", True))
 opts.Add("ninja_file", "Path to the generated ninja file", "build.ninja")
+opts.Add(BoolVariable("bebix_export", "Build a project-specific executable", False))
 opts.Add(BoolVariable("bebix_static_game", "Link the staged Bebix game archives into a template", False))
 opts.Add(BoolVariable("bebix_ninja", "Use the Bebix profile's incremental Ninja build", False))
 opts.Add(BoolVariable("compiledb", "Generate compilation DB (`compile_commands.json`) for external tools", False))
@@ -398,7 +399,7 @@ if env["bebix"]:
 # database shared by the real source generators across profiles.
 sign_dir = "#"
 if env["bebix_ninja"]:
-    sign_dir = "#.ninja/" + (env["ninja_file"] + "/" if env["ninja"] else "")
+    sign_dir = "#.ninja/" + (os.path.basename(env["ninja_file"]) + "/" if env["ninja"] else "")
 env.SConsignFile(File(f"{sign_dir}.sconsign{pickle.HIGHEST_PROTOCOL}.dblite").abspath)
 
 # Setup caching logic early to catch everything.
@@ -1087,12 +1088,14 @@ if not env["threads"]:
     suffix += ".nothreads"
 
 suffix += env.extra_suffix
-if env["bebix_static_game"]:
+if env["bebix_export"]:
     if not env["bebix"] or env.editor_build:
         print_error("Static games require a Bebix export template.")
         Exit(255)
     # Do not reuse or overwrite the ordinary templates, objects or libraries.
-    suffix += ".linked"
+    suffix += ".linked" if env["bebix_static_game"] else ".packed"
+    env["BEBIX_EXPORT_DIR"] = "#bin/linked/" + suffix.lstrip(".")
+if env["bebix_static_game"]:
     env.Append(CPPDEFINES=["BEBIX_STATIC_GAME"])
 
 sys.path.remove(tmppath)
@@ -1263,7 +1266,7 @@ if env["ninja"]:
         # build.py launches Ninja with the same PATH. Avoid embedding the
         # entire shell search path in every compiler command's signature.
         env["ENV"]["PATH"] = os.environ["PATH"]
-        env["NINJA_DIR"] = "#.ninja/" + env["ninja_file"]
+        env["NINJA_DIR"] = "#.ninja/" + os.path.basename(env["ninja_file"])
         if env["platform"] == "web":
             # Emscripten uses the generic cc/c++ tools, which don't set CCDEPFLAGS.
             env["CCDEPFLAGS"] = "-MMD -MF ${TARGET}.d -MT ${TARGET}"
@@ -1294,7 +1297,7 @@ Export("env")
 if env["bebix_static_game"]:
     # Engine archives are prepended below. Resolve the game entry point first,
     # then its godot-cpp symbols, before the platform runtime libraries.
-    stage = env.Dir("#bin/linked/" + suffix.lstrip("."))
+    stage = env.Dir(env["BEBIX_EXPORT_DIR"])
     env.Prepend(LIBS=[stage.File("game.a"), stage.File("bindings.a")])
 
 SConscript("core/SCsub")

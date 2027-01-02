@@ -48,6 +48,7 @@ class OptionButton;
 class PopupMenu;
 class ProjectExportDialog;
 class RichTextLabel;
+class ScrollContainer;
 class SpinBox;
 class TabContainer;
 class Tree;
@@ -76,6 +77,7 @@ class ProjectExportDialog : public ConfirmationDialog {
 
 	HSplitContainer *main_split = nullptr;
 	TabContainer *sections = nullptr;
+	ScrollContainer *encryption_tab = nullptr;
 
 	MenuButton *add_preset = nullptr;
 	Button *duplicate_preset = nullptr;
@@ -112,7 +114,6 @@ class ProjectExportDialog : public ConfirmationDialog {
 
 	Button *export_button = nullptr;
 	Button *export_all_button = nullptr;
-	AcceptDialog *export_all_dialog = nullptr;
 
 	RBSet<String> feature_set;
 
@@ -216,9 +217,7 @@ class ProjectExportDialog : public ConfirmationDialog {
 
 	void _export_project();
 	void _export_project_to_path(const String &p_path);
-	void _export_all_dialog();
-	void _export_all_dialog_action(const String &p_str);
-	void _export_all(bool p_debug);
+	void _export_all();
 
 	void _update_feature_list();
 	void _custom_features_changed(const String &p_text);

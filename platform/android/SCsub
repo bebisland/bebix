@@ -81,7 +81,7 @@ elif sys.platform.startswith("win"):
     else:
         host_subpath = "windows"
 
-if lib_arch_dir != "" and host_subpath != "" and not env["bebix_static_game"]:
+if lib_arch_dir != "" and host_subpath != "" and not env["bebix_export"]:
     if env.debug_features:
         if env.editor_build and env["store_release"]:
             lib_type_dir = "release"

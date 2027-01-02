@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Bebix editor and release templates."""
+"""Build the Bebix editor and provide the export build profiles."""
 
 import os
 import re
@@ -9,37 +9,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from build_ui import BuildOutput, menu
+from build_ui import BuildOutput
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "bin"
-TEMPLATES = ("linux", "windows", "web", "android")
 PROFILES = {"linux": "linux_x86_64", "windows": "win_x86_64"}
-USAGE = "Usage: ./build [all|editor|templates|linux|windows|web|android]"
-
-
-def targets():
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        raise RuntimeError("Run ./build in an interactive terminal.")
-    if len(sys.argv) == 1:
-        return menu(TEMPLATES, ROOT / "bebix/build.config")
-
-    aliases = {v: k for k, v in PROFILES.items()}
-    name = sys.argv[1]
-    if name in ("Exit", "-h", "--help"):
-        if name != "Exit":
-            print(USAGE)
-        return []
-    if name == "Release Templates - All":
-        return TEMPLATES
-    name = aliases.get(name, name.removeprefix("Release Template - ").lower())
-    if name == "all":
-        return ("editor", *TEMPLATES)
-    if name == "templates":
-        return TEMPLATES
-    if name in ("editor", *TEMPLATES):
-        return [name]
-    raise ValueError(USAGE)
+USAGE = "Usage: ./build [editor]"
 
 
 def prepend_path(env, directory):
@@ -91,7 +66,7 @@ def setup_cache(target, env, args, ccache):
     return subprocess.check_output([ccache, "--get-config", "cache_dir"], env=env, text=True).strip()
 
 
-def build(output, target, *, arch=None, ndk=None, swappy=None, linked_options=None, **environment):
+def build(output, target, *, arch=None, ndk=None, swappy=None, android_debug=False, linked_options=None, **environment):
     profile = PROFILES.get(target, target)
     path = ROOT / "bebix/profiles" / f"{profile}.py"
     if not path.is_file():
@@ -119,13 +94,14 @@ def build(output, target, *, arch=None, ndk=None, swappy=None, linked_options=No
         # SCons can install a missing NDK on the first build.
         if ccache and ndk.is_dir():
             ndk = android_overlay(ndk, arch, ccache, env)
-        args.extend([f"arch={arch}", f"swappy={swappy}", f"android_ndk_root={ndk}", "target=template_release"])
+        mode = "template_debug" if android_debug else "template_release"
+        args.extend([f"arch={arch}", f"swappy={swappy}", f"android_ndk_root={ndk}", f"target={mode}"])
 
     if linked_options:
-        name += "-linked"
+        name += "-linked" if "bebix_static_game=yes" in linked_options else "-packed"
         overrides = {option.partition("=")[0] for option in linked_options}
         args = [arg for arg in args if arg.partition("=")[0] not in overrides]
-        args.extend(["bebix_static_game=yes", *linked_options])
+        args.extend(["bebix_export=yes", *linked_options])
 
     use_lld = target == "linux" and shutil.which("ld.lld")
     if use_lld:
@@ -137,7 +113,7 @@ def build(output, target, *, arch=None, ndk=None, swappy=None, linked_options=No
 
     if (env.get("USE_NINJA") or "1") == "1" and shutil.which("ninja", path=env["PATH"]):
         command = [sys.executable, "bebix/ninja_build.py", name, output.jobs]
-        args.extend(["ninja=yes", "ninja_auto_run=no", "bebix_ninja=yes", f"ninja_file=build.{name}.ninja"])
+        args.extend(["ninja=yes", "ninja_auto_run=no", "bebix_ninja=yes", f"ninja_file=.ninja/manifests/build.{name}.ninja"])
         backend = "Ninja"
     else:
         command = ["scons"]
@@ -176,14 +152,14 @@ def java_home():
     raise RuntimeError("Android packaging requires Java 17. Set JAVA_HOME to its JDK directory.")
 
 
-def android(output, optional):
+def android(output, sdk_path, debug=False):
     config = Path("platform/android/java/app/config.gradle").read_text()
     match = re.search(r"^\s*compileSdk\s*:\s*(\d+),", config, re.M)
     if not match:
         raise RuntimeError("Missing compileSdk in config.gradle")
     platform = "android-" + match[1]
     version = runpy.run_path("platform/android/detect.py")["get_ndk_version"]()
-    for candidate in sdk_candidates():
+    for candidate in ([Path(sdk_path)] if sdk_path else sdk_candidates()):
         sdk = candidate.resolve()
         ndk = sdk / "ndk" / version
         if not os.access(sdk / "platforms" / platform / "android.jar", os.R_OK):
@@ -192,23 +168,20 @@ def android(output, optional):
             break
     else:
         message = f"Android SDK with {platform} and NDK {version} (or sdkmanager) not found. Check ANDROID_HOME."
-        if optional:
-            output.notice(f"Skipping Android templates: {message}")
-            return
         raise RuntimeError(message)
 
     sdk_env = {"ANDROID_HOME": str(sdk), "ANDROID_SDK_ROOT": str(sdk)}
     abis = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
     swappy = all(Path("thirdparty/swappy-frame-pacing", abi, "libswappy_static.a").is_file() for abi in abis)
     for arch in ("arm64", "arm32", "x86_64", "x86_32"):
-        build(output, "android", arch=arch, ndk=ndk, swappy="yes" if swappy else "no", **sdk_env)
+        build(output, "android", arch=arch, ndk=ndk, swappy="yes" if swappy else "no", android_debug=debug, **sdk_env)
 
     home = java_home()
     env = os.environ.copy() | sdk_env | {"JAVA_HOME": str(home)}
     prepend_path(env, home / "bin")
     command = ["./gradlew", "--no-daemon", "--console=plain", "generateGodotTemplates"]
     output.run("android-package", "Gradle", command, env, cwd="platform/android/java")
-    for artifact in (BIN / "android_release.apk", BIN / "android_source.zip"):
+    for artifact in (BIN / ("android_debug.apk" if debug else "android_release.apk"), BIN / "android_source.zip"):
         if not artifact.is_file() or not artifact.stat().st_size:
             raise RuntimeError(f"Gradle did not generate {artifact}")
 
@@ -216,20 +189,17 @@ def android(output, optional):
 def main():
     os.chdir(ROOT)
     sys.path.insert(0, str(ROOT))  # Android detect.py imports project modules.
-    selected = targets()
-    if not selected:
+    if sys.argv[1:] in (["-h"], ["--help"]):
+        print(USAGE)
         return
+    if sys.argv[1:] not in ([], ["editor"]):
+        raise ValueError(USAGE)
     if not shutil.which("scons"):
         raise RuntimeError("scons is not installed.")
-    if "editor" in selected:
-        subprocess.run([sys.executable, ROOT / "bebix/cpp/build.py", "--setup"], check=True)
+    subprocess.run([sys.executable, ROOT / "bebix/cpp/build.py", "--setup"], check=True)
     output = BuildOutput(BIN / "build-logs", os.getenv("JOBS") or str(os.cpu_count() or 1))
     try:
-        for target in selected:
-            if target == "android":
-                android(output, optional=len(selected) > 1)
-            else:
-                build(output, target)
+        build(output, "editor")
     finally:
         output.finish()
     print(f"\nBebix build completed successfully.\nOutput directory: {BIN}/")

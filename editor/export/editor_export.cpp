@@ -111,7 +111,12 @@ void EditorExport::_save() {
 			if (prop && prop->usage & PROPERTY_USAGE_SECRET && prop->usage & PROPERTY_USAGE_STORAGE) {
 				credentials->set_value(option_section, E.key, E.value);
 			} else if (prop && prop->usage & PROPERTY_USAGE_STORAGE) {
-				config->set_value(option_section, E.key, E.value);
+				Variant fixed;
+				if (!preset->_source_export_option(E.key, fixed)) {
+					config->set_value(option_section, E.key, E.value);
+				} else if (E.key == "binary_format/embed_pck") {
+					config->set_value(option_section, E.key, fixed);
+				}
 			}
 		}
 	}
@@ -292,6 +297,7 @@ void EditorExport::load_config() {
 	}
 
 	block_save = true;
+	bool new_keys = false;
 
 	int index = 0;
 	while (true) {
@@ -400,20 +406,26 @@ void EditorExport::load_config() {
 		if (config->has_section_key(section, "seed")) {
 			preset->set_seed(config->get_value(section, "seed"));
 		}
-		if (config->has_section_key(section, "encrypt_pck")) {
-			preset->set_enc_pck(config->get_value(section, "encrypt_pck"));
+		if (!preset->builds_from_source()) {
+			if (config->has_section_key(section, "encrypt_pck")) {
+				preset->set_enc_pck(config->get_value(section, "encrypt_pck"));
+			}
+			if (config->has_section_key(section, "encrypt_directory")) {
+				preset->set_enc_directory(config->get_value(section, "encrypt_directory"));
+			}
+			if (config->has_section_key(section, "encryption_include_filters")) {
+				preset->set_enc_in_filters_str(config->get_value(section, "encryption_include_filters"));
+			}
+			if (config->has_section_key(section, "encryption_exclude_filters")) {
+				preset->set_enc_ex_filters_str(config->get_value(section, "encryption_exclude_filters"));
+			}
 		}
-		if (config->has_section_key(section, "encrypt_directory")) {
-			preset->set_enc_directory(config->get_value(section, "encrypt_directory"));
-		}
-		if (config->has_section_key(section, "encryption_include_filters")) {
-			preset->set_enc_in_filters_str(config->get_value(section, "encryption_include_filters"));
-		}
-		if (config->has_section_key(section, "encryption_exclude_filters")) {
-			preset->set_enc_ex_filters_str(config->get_value(section, "encryption_exclude_filters"));
-		}
-		if (credentials->has_section_key(section, "script_encryption_key")) {
-			preset->set_script_encryption_key(credentials->get_value(section, "script_encryption_key"));
+		const String saved_key = credentials->get_value(section, "script_encryption_key", "");
+		if (preset->builds_from_source() && saved_key.is_empty()) {
+			credentials->set_value(section, "script_encryption_key", preset->get_script_encryption_key());
+			new_keys = true;
+		} else {
+			preset->set_script_encryption_key(saved_key);
 		}
 
 		String option_section = "preset." + itos(index) + ".options";
@@ -442,6 +454,9 @@ void EditorExport::load_config() {
 	}
 
 	block_save = false;
+	if (new_keys) {
+		ERR_FAIL_COND_MSG(credentials->save("res://.godot/export_credentials.cfg") != OK, "Could not save generated export keys.");
+	}
 }
 
 void EditorExport::update_export_presets() {

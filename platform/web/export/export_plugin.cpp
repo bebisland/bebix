@@ -440,8 +440,8 @@ bool EditorExportPlatformWeb::has_valid_export_configuration(const Ref<EditorExp
 	bool thread_support = (bool)p_preset->get("variant/thread_support");
 
 	// Look for export templates (first official, and if defined custom templates).
-	bool dvalid = CppProject::enabled() || exists_export_template(_get_template_name(extensions, thread_support, true), &err);
-	bool rvalid = CppProject::enabled() || exists_export_template(_get_template_name(extensions, thread_support, false), &err);
+	bool dvalid = p_preset->builds_from_source() || exists_export_template(_get_template_name(extensions, thread_support, true), &err);
+	bool rvalid = p_preset->builds_from_source() || exists_export_template(_get_template_name(extensions, thread_support, false), &err);
 
 	if (p_preset->get("custom_template/debug") != "") {
 		dvalid = FileAccess::exists(p_preset->get("custom_template/debug"));
@@ -523,15 +523,15 @@ Error EditorExportPlatformWeb::export_project(const Ref<EditorExportPreset> &p_p
 	if (!CppProject::prepare_export()) {
 		return ERR_COMPILATION_FAILED;
 	}
-	if (CppProject::enabled()) {
+	if (p_preset->builds_from_source()) {
 		if (!template_path.is_empty()) {
-			add_message(EXPORT_MESSAGE_ERROR, "C++", TTR("Clear the custom Web template to link the C++ game into WebAssembly."));
+			add_message(EXPORT_MESSAGE_ERROR, "Build", TTR("Clear the custom Web template to link the C++ game into WebAssembly."));
 			return ERR_UNCONFIGURED;
 		}
 		const bool threaded = p_preset->get("variant/thread_support");
-		template_path = CppProject::build_export(threaded ? "web.threads.wasm32" : "web.nothreads.wasm32", p_debug, p_preset->get("variant/extensions_support"));
+		template_path = CppProject::build_export(p_preset->resolve_script_encryption_key(), threaded ? "web.threads.wasm32" : "web.nothreads.wasm32", p_debug, p_preset->get("variant/extensions_support"));
 		if (template_path.is_empty()) {
-			add_message(EXPORT_MESSAGE_ERROR, "C++", TTR("Could not link the game's WebAssembly module. See Output for details."));
+			add_message(EXPORT_MESSAGE_ERROR, "Build", TTR("Could not link the game's WebAssembly module. See Output for details."));
 			return ERR_COMPILATION_FAILED;
 		}
 	} else if (template_path.is_empty()) {

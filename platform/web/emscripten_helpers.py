@@ -139,7 +139,7 @@ def create_template_zip(env, js, wasm, side):
 
 
 def get_template_zip_path(env):
-    if env["bebix_static_game"]:
+    if env["bebix_export"]:
         return "#bin/.web_zip" + env["PROGSUFFIX"]
     return "#bin/.web_zip"
 

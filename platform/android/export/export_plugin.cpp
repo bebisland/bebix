@@ -2760,7 +2760,10 @@ bool EditorExportPlatformAndroid::has_valid_export_configuration(const Ref<Edito
 
 	// Look for export templates (first official, and if defined custom templates).
 
-	if (!gradle_build_enabled) {
+	if (p_preset->builds_from_source()) {
+		r_missing_templates = false;
+		valid = true;
+	} else if (!gradle_build_enabled) {
 		String template_err;
 		bool dvalid = false;
 		bool rvalid = false;
@@ -2830,7 +2833,7 @@ bool EditorExportPlatformAndroid::has_valid_export_configuration(const Ref<Edito
 
 	// Validate the debug keystore setup.
 	bool has_valid_debug_keystore = true;
-	{
+	if (!p_preset->builds_from_source() || p_debug) {
 		String dk = _get_keystore_path(p_preset, true);
 		String dk_user = p_preset->get_or_env("keystore/debug_user", ENV_ANDROID_KEYSTORE_DEBUG_USER);
 		String dk_password = p_preset->get_or_env("keystore/debug_password", ENV_ANDROID_KEYSTORE_DEBUG_PASS);
@@ -3563,15 +3566,15 @@ Error EditorExportPlatformAndroid::export_project_helper(const Ref<EditorExportP
 		return ERR_COMPILATION_FAILED;
 	}
 	HashMap<String, String> linked_engines;
-	if (CppProject::enabled()) {
+	if (p_preset->builds_from_source()) {
 		if (export_format == EXPORT_FORMAT_AAR || enabled_abis.is_empty()) {
-			add_message(EXPORT_MESSAGE_ERROR, "C++", TTR("Choose APK or AAB and at least one architecture for a statically linked game."));
+			add_message(EXPORT_MESSAGE_ERROR, "Build", TTR("Choose APK or AAB and at least one architecture for a statically linked game."));
 			return ERR_UNCONFIGURED;
 		}
 		for (const ABI &abi : enabled_abis) {
-			const String library = CppProject::build_export("android." + abi.arch, p_debug);
+			const String library = CppProject::build_export(p_preset->resolve_script_encryption_key(), "android." + abi.arch, p_debug);
 			if (library.is_empty()) {
-				add_message(EXPORT_MESSAGE_ERROR, "C++", vformat(TTR("Could not link the Android engine for %s."), abi.abi));
+				add_message(EXPORT_MESSAGE_ERROR, "Build", vformat(TTR("Could not link the Android engine for %s."), abi.abi));
 				return ERR_COMPILATION_FAILED;
 			}
 			linked_engines.insert(abi.abi, library);

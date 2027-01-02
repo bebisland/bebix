@@ -211,7 +211,9 @@ Error EditorExportPlatformWindows::export_project(const Ref<EditorExportPreset> 
 	String template_path = p_debug ? custom_debug : custom_release;
 	template_path = template_path.strip_edges();
 	if (template_path.is_empty()) {
-		template_path = find_export_template(get_template_file_name(p_debug ? "debug" : "release", arch));
+		if (!p_preset->builds_from_source()) {
+			template_path = find_export_template(get_template_file_name(p_debug ? "debug" : "release", arch));
+		}
 	} else {
 		String exe_arch = _get_exe_arch(template_path);
 		if (arch != exe_arch) {

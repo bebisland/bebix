@@ -1,65 +1,10 @@
-"""Terminal menu, build logs and progress display."""
+"""Build logs and progress display."""
 
 import os
 import re
-import select
 import shutil
 import subprocess
 import sys
-import termios
-import tty
-
-
-def read_key(fd):
-    key = os.read(fd, 1)
-    if key == b"\x1b":
-        while len(key) < 3 and select.select([fd], [], [], 0.05)[0]:
-            part = os.read(fd, 1)
-            if not part:
-                break
-            key += part
-    return key
-
-
-def menu(platforms, config):
-    enabled = dict.fromkeys(platforms, True)
-    if config.exists():
-        for line in config.read_text().splitlines():
-            key, _, value = line.partition("=")
-            if key.strip() in enabled and value.strip() in ("0", "1"):
-                enabled[key.strip()] = value.strip() == "1"
-
-    fd = sys.stdin.fileno()
-    saved = termios.tcgetattr(fd)
-    index = 0
-    try:
-        tty.setcbreak(fd)
-        print("\033[?25l\033[2J", end="")
-        while True:
-            print("\033[H\033[1;33mbebis\033[0m\033[1m build\033[0m\n\n\033[1mrelease support\033[0m")
-            rows = [f"[{'x' if active else ' '}] {name}" for name, active in enabled.items()]
-            for i, label in enumerate([*rows, "build"]):
-                if i == len(rows):
-                    print()
-                color = "\033[1;33m" if i == index else ""
-                print(f"  {color}{label}\033[0m\033[K")
-            print("\n\033[2m  j/k or arrows: move   space: toggle   enter: build   q: quit\033[0m", flush=True)
-            key = read_key(fd)
-            if key in (b"", b"q", b"\x1b"):
-                return []
-            if key in (b"\r", b"\n") or (key == b" " and index == len(rows)):
-                return [name for name in platforms if enabled[name]] + ["editor"]
-            if key == b" ":
-                name = platforms[index]
-                enabled[name] = not enabled[name]
-                config.write_text("".join(f"{k}={int(v)}\n" for k, v in enabled.items()))
-            elif key in (b"k", b"\x1b[A", b"\x1bOA"):
-                index = (index - 1) % (len(rows) + 1)
-            elif key in (b"j", b"\x1b[B", b"\x1bOB"):
-                index = (index + 1) % (len(rows) + 1)
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
-        print("\033[?25h\033[H\033[2J", end="", flush=True)
 
 
 QUIET = (

@@ -569,8 +569,18 @@ String android_link_script() {
 	return helper_path().get_base_dir().path_join("static_android.gradle");
 }
 
-String build_export(const String &p_target, bool p_debug, bool p_dlink) {
+String build_export(const Vector<uint8_t> &p_key, const String &p_target, bool p_debug, bool p_dlink) {
+	ERR_FAIL_COND_V_MSG(p_key.size() != 32, String(), "Expected a 256-bit export key.");
+	Error key_error = OK;
+	Ref<FileAccess> key = FileAccess::create_temp(FileAccess::WRITE, "bebix_export", "", false, &key_error);
+	ERR_FAIL_COND_V(key.is_null(), String());
+	const String key_path = key->get_path_absolute();
+	ERR_FAIL_COND_V(FileAccess::set_unix_permissions(key_path, FileAccess::UNIX_READ_OWNER | FileAccess::UNIX_WRITE_OWNER) != OK, String());
+	ERR_FAIL_COND_V(!key->store_buffer(p_key.ptr(), p_key.size()), String());
+	key->flush();
 	List<String> args = build_arguments(p_target);
+	args.push_back("--key-file");
+	args.push_back(key_path);
 	args.push_back("--static");
 	if (p_debug) {
 		args.push_back("--debug");
@@ -586,10 +596,10 @@ String build_export(const String &p_target, bool p_debug, bool p_dlink) {
 		}
 	} else {
 		exporting = true;
-		status = EditorNode::get_singleton()->execute_and_show_output("Linking C++ for " + p_target, "python3", args, true, false, &log);
+		status = EditorNode::get_singleton()->execute_and_show_output("Building game for " + p_target, "python3", args, true, false, &log);
 		exporting = false;
 	}
-	ERR_FAIL_COND_V_MSG(status != 0, String(), "Static C++ export failed for " + p_target + "\n" + log);
+	ERR_FAIL_COND_V_MSG(status != 0, String(), "Game export failed for " + p_target + "\n" + log);
 	if (bool(GLOBAL_GET("cpp/build/verbose"))) {
 		print_line(log);
 	}

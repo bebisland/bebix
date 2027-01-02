@@ -1430,6 +1430,9 @@ String ExportTemplateManager::get_android_build_directory(const Ref<EditorExport
 }
 
 String ExportTemplateManager::get_android_source_zip(const Ref<EditorExportPreset> &p_preset) {
+	if (p_preset.is_valid() && p_preset->builds_from_source()) {
+		return OS::get_singleton()->get_executable_path().get_base_dir().path_join("android_source.zip");
+	}
 	if (p_preset.is_valid()) {
 		String android_source_zip = p_preset->get("gradle_build/android_source_template");
 		if (!android_source_zip.is_empty()) {

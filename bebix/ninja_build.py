@@ -114,10 +114,11 @@ def graph_key(args):
 
 
 def main(profile, jobs, *args):
-    manifest = Path(f"build.{profile}.ninja")
-    state = Path(".ninja") / manifest / "configure.key"
+    Path(".ninja/manifests").mkdir(parents=True, exist_ok=True)
+    manifest = Path(f".ninja/manifests/build.{profile}.ninja")
+    state = Path(".ninja") / manifest.name / "configure.key"
     key = graph_key(args)
-    needs_stamp = profile in ("web", "web-linked") and not Path("bin/obj/emscripten_version.stamp").is_file()
+    needs_stamp = profile in ("web", "web-linked", "web-packed") and not Path("bin/obj/emscripten_version.stamp").is_file()
     if needs_stamp or not manifest.is_file() or not state.is_file() or state.read_text() != key:
         state.unlink(missing_ok=True)
         status = subprocess.call(["scons", *args])

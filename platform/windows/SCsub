@@ -100,7 +100,8 @@ if env.msvc:
     env.Depends(prog, "godot.natvis")
 
 # Build console wrapper app.
-if env["windows_subsystem"] == "gui":
+build_wrapper = env["windows_subsystem"] == "gui" and not env["bebix_export"]
+if build_wrapper:
     if env.editor_build:
         res_wrap_file = "godot_res_wrap.rc"
         res_wrap_target = "godot_res_wrap" + env["OBJSUFFIX"]
@@ -166,7 +167,7 @@ if env["d3d12"]:
 if not env.msvc:
     if env["debug_symbols"]:
         env.AddPostAction(prog, env.Run(platform_windows_builders.make_debug_mingw))
-        if env["windows_subsystem"] == "gui":
+        if build_wrapper:
             env.AddPostAction(prog_wrap, env.Run(platform_windows_builders.make_debug_mingw))
 
 env.platform_sources += sources

@@ -29,6 +29,7 @@
 /**************************************************************************/
 
 #include "editor_export_platform.h"
+
 #include "editor_export_platform.compat.inc"
 
 #include "core/config/project_settings.h"
@@ -596,7 +597,7 @@ String EditorExportPlatform::get_official_debugsymbols_file_name(const String &p
 
 String EditorExportPlatform::find_export_template(const String &p_template_file_name, String *r_err) const {
 #ifdef BEBIX
-	if (CppProject::enabled() && (p_template_file_name == "android_release.apk" || p_template_file_name == "android_debug.apk" || p_template_file_name == "android_source.zip")) {
+	if (p_template_file_name == "android_release.apk" || p_template_file_name == "android_debug.apk" || p_template_file_name == "android_source.zip") {
 		const String local = OS::get_singleton()->get_executable_path().get_base_dir().path_join(p_template_file_name);
 		if (FileAccess::exists(local)) {
 			return local;
@@ -625,6 +626,19 @@ Ref<EditorExportPreset> EditorExportPlatform::create_preset() {
 	Ref<EditorExportPreset> preset;
 	preset.instantiate();
 	preset->platform = Ref<EditorExportPlatform>(this);
+#if defined(BEBIX) && defined(LINUXBSD_ENABLED)
+	const String os = get_os_name();
+	preset->source_build = os == "Windows" || os == "Linux" || os == "Web" || os == "Android";
+	if (preset->source_build) {
+		uint8_t key[32];
+		ERR_FAIL_COND_V(CryptoCore::generate_random(key, sizeof(key)) != OK, Ref<EditorExportPreset>());
+		preset->script_key = String::hex_encode_buffer(key, sizeof(key));
+		preset->enc_pck = true;
+		preset->enc_directory = true;
+		preset->enc_in_filters_str = "*";
+		preset->enc_in_filters.push_back("*");
+	}
+#endif
 
 	List<ExportOption> options;
 	get_export_options(&options);
@@ -2542,6 +2556,11 @@ Vector<String> EditorExportPlatform::gen_export_flags(BitField<EditorExportPlatf
 
 bool EditorExportPlatform::can_export(const Ref<EditorExportPreset> &p_preset, String &r_error, bool &r_missing_templates, bool p_debug) const {
 	bool valid = true;
+	if (p_preset->builds_from_source() && p_preset->resolve_script_encryption_key().size() != 32) {
+		r_missing_templates = false;
+		r_error = TTR("Invalid export encryption key. Check GODOT_SCRIPT_ENCRYPTION_KEY and .godot/export_credentials.cfg for a 64-digit hexadecimal key.");
+		return false;
+	}
 
 	String templates_error;
 	valid = valid && has_valid_export_configuration(p_preset, templates_error, r_missing_templates, p_debug);

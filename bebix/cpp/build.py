@@ -410,11 +410,11 @@ void {name}::_process(double delta) {{
 def build(args):
     root = Path(args.project).resolve()
     scripts = prepare(root)
-    if args.static and not scripts:
-        raise SystemExit("No C++ scripts found for static export.")
+
     if args.sync and not scripts:
         return
-    setup(update=False)
+    if not args.static or scripts:
+        setup(update=False)
     if args.create:
         create(root, scripts, *args.create)
     output = root / CACHE / "bin"
@@ -438,6 +438,11 @@ def build(args):
             "android": "libgodot_android.so",
         }
         destination = folder / filenames[target.partition(".")[0]]
+        if not scripts:
+            from static_export import link_template
+
+            link_template(args, folder, destination, has_game=False)
+            return
         folder /= "build"
     if generator != "Ninja":
         folder /= "make"
@@ -471,7 +476,7 @@ def build(args):
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_CXX_FLAGS_RELEASE": "-O" + args.optimize,
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache" if args.ccache else "",
+        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache" if args.ccache or (args.static and shutil.which("ccache")) else "",
     }
     if args.static:
         options.update(
@@ -543,6 +548,7 @@ def build(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("project", nargs="?")
+    parser.add_argument("--key-file")
     parser.add_argument("--static", action="store_true")
     parser.add_argument("--debug", action="store_true")
     parser.add_argument("--dlink", action="store_true")

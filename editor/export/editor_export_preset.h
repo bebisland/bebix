@@ -98,6 +98,8 @@ private:
 	String enc_ex_filters_str;
 	Vector<String> enc_in_filters;
 	Vector<String> enc_ex_filters;
+	bool source_build = false;
+	bool _source_export_option(const String &p_name, Variant &r_value) const;
 	bool enc_pck = false;
 	bool enc_directory = false;
 	uint64_t seed = 0;
@@ -209,6 +211,7 @@ public:
 	void set_seed(uint64_t p_seed);
 	uint64_t get_seed() const;
 
+	bool builds_from_source() const { return source_build; }
 	void set_enc_pck(bool p_enabled);
 	bool get_enc_pck() const;
 
