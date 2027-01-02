@@ -37,8 +37,14 @@ class EditorExportPreset;
 namespace CppProject {
 inline constexpr const char *EXTENSION = "res://.godot/cpp/game.gdextension";
 void initialize();
+void process();
 bool enabled();
-bool build();
+bool defer_play(const Callable &p_resume);
+void cancel_play();
+enum class Status { IDLE,
+	BUILDING,
+	FAILED };
+Status status(const String &p_path);
 bool build_export(const Ref<EditorExportPreset> &p_preset);
 String source_path(const StringName &p_class);
 bool is_source(const String &p_path);

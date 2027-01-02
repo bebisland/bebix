@@ -43,6 +43,7 @@
 #include "editor/gui/editor_quick_open_dialog.h"
 #include "editor/gui/editor_toaster.h"
 #include "editor/run/editor_run_native.h"
+#include "editor/script/cpp_project.h"
 #include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/settings/project_settings_editor.h"
@@ -347,6 +348,9 @@ void EditorRunBar::_run_scene(const String &p_scene_path, const Vector<String> &
 		} break;
 	}
 
+	if (CppProject::defer_play(callable_mp(this, &EditorRunBar::_run_scene).bind(p_scene_path, p_run_args))) {
+		return;
+	}
 	EditorNode::get_singleton()->try_autosave();
 	if (!EditorNode::get_singleton()->call_build()) {
 		return;
@@ -462,6 +466,7 @@ void EditorRunBar::play_custom_scene(const String &p_custom, const Vector<String
 }
 
 void EditorRunBar::stop_playing() {
+	CppProject::cancel_play();
 	if (editor_run.get_status() == EditorRun::STATUS_STOP) {
 		return;
 	}

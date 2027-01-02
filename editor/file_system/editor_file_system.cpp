@@ -3413,6 +3413,7 @@ void EditorFileSystem::_flush_pending_reimports() {
 struct EditorFileSystem::BackgroundImport {
 	SceneReimport scene_settings;
 	Vector<ImportFile> files;
+	HashSet<String> pending;
 	int next = 0;
 	LocalVector<ImportJob *> jobs;
 	WorkerThreadPool::GroupID group = -1;
@@ -3453,6 +3454,10 @@ struct EditorFileSystem::BackgroundImport {
 		memdelete(progress);
 	}
 };
+
+bool EditorFileSystem::is_import_pending(const String &p_path) const {
+	return pending_reimports.has(p_path) || pending_scene_reimports.has(p_path) || (background_import && background_import->pending.has(p_path));
+}
 
 void EditorFileSystem::prepare_imports_for_move(const Vector<String> &p_paths) {
 	if (!background_import) {
@@ -3555,6 +3560,8 @@ void EditorFileSystem::_dispatch_reimports(const Vector<String> &p_files, const 
 		files.write[0].threaded = false;
 	}
 	background_import->files = files;
+	background_import->pending = std::move(seen);
+	filesystem_changed();
 	background_import->progress = memnew(EditorProgressBG("background_import", TTR("Importing Assets"), files.size()));
 	background_import->progress->step(0);
 	get_tree()->connect(SNAME("process_frame"), callable_mp(this, &EditorFileSystem::_advance_background_import), CONNECT_ONE_SHOT);
@@ -3563,6 +3570,9 @@ void EditorFileSystem::_dispatch_reimports(const Vector<String> &p_files, const 
 void EditorFileSystem::_commit_background_batch() {
 	BackgroundImport &batch = *background_import;
 	batch.join();
+	for (ImportJob *job : batch.jobs) {
+		batch.pending.erase(job->path);
+	}
 	Vector<String> reloads;
 	for (ImportJob *job : batch.jobs) {
 		EditorFileSystemDirectory *dir = nullptr;

@@ -132,24 +132,39 @@ extends SceneTree
 func _initialize():
     call_deferred("test")
 
+func cpp_button(node_name):
+    for tree in EditorInterface.get_base_control().find_children("*", "Tree", true, false):
+        var item = tree.get_root()
+        while item:
+            if item.get_text(0) == node_name:
+                for index in item.get_button_count(0):
+                    if item.get_button(0, index) == EditorInterface.get_editor_theme().get_icon("CppScript", "EditorIcons"):
+                        return item.get_button_tooltip_text(0, index)
+            item = item.get_next_in_tree()
+    return ""
+
 func test():
     await create_timer(1.0).timeout
     EditorInterface.open_scene_from_path("res://main.tscn")
     await create_timer(0.4).timeout
     var scene = EditorInterface.get_edited_scene_root()
-    var runner = scene.get_node("Runner")
-    if runner.get_class() != "RunnerScript":
+    var runner = scene
+    if runner.get_class() != "RunnerScript" or not cpp_button("Runner").ends_with("res://runner.hpp"):
         quit(1)
         return
     EditorInterface.edit_node(runner)
     runner.position = Vector2(7, 8)
     DirAccess.remove_absolute("res://runner.hpp")
     EditorInterface.get_resource_filesystem().scan()
-    for frame in 300:
+    for frame in 1200:
         await process_frame
         if runner.get_class() == "Node2D":
             break
-    if scene.get_node("Runner") != runner or runner.position != Vector2(7, 8):
+    await process_frame
+    if not cpp_button("Runner").is_empty():
+        quit(1)
+        return
+    if EditorInterface.get_edited_scene_root() != runner or runner.position != Vector2(7, 8):
         quit(1)
         return
     print("Detached: ", runner.get_class())
@@ -269,6 +284,23 @@ def smoke(editor, root):
     assert not camera.exists()
     camera.with_suffix(".h").unlink()
     run(*build, "--create", "scripts/camera.cpp", "CameraScript", "Camera2D")
+
+    # External editors can add and move scripts without using the creation dialog.
+    outside = root / "external.hpp"
+    outside.write_text(template.replace("RunnerScript", "Outside"))
+    run(*build, "--sync")
+    assert json.loads((cache / "game.cpp.json").read_text())["Outside"] == "external.hpp"
+    outside = outside.rename(root / "scripts/renamed.hpp")
+    run(*build, "--sync")
+    assert json.loads((cache / "game.cpp.json").read_text())["Outside"] == "scripts/renamed.hpp"
+    outside.unlink()
+    standalone = root / "single.cpp"
+    standalone.write_text(template.replace("RunnerScript", "Solo").replace("#pragma once", ""))
+    run(*build, "--sync")
+    registered = json.loads((cache / "game.cpp.json").read_text())
+    assert "Outside" not in registered and registered["Solo"] == "single.cpp"
+    standalone.unlink()
+    run(*build, "--sync")
 
     # Simulate a project from the previous editor, then a checkout without the manifest.
     manifest = cache / "game.cpp.json"

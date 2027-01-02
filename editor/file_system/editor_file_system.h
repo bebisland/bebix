@@ -408,6 +408,7 @@ public:
 	bool is_importing() const { return importing; }
 	void prepare_imports_for_move(const Vector<String> &p_paths);
 	void remap_pending_import(const String &p_from, const String &p_to);
+	bool is_import_pending(const String &p_path) const;
 	bool is_importing_in_background() const { return background_import != nullptr; }
 	bool doing_first_scan() const { return first_scan; }
 	float get_scanning_progress() const;

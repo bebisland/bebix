@@ -2729,12 +2729,12 @@ void SceneTreeDock::attach_cpp_script(Node *p_node, const String &p_path) {
 		return;
 	}
 	if (!CppProject::is_source(p_path)) {
-		EditorNode::get_singleton()->show_warning(TTR("Choose a C++ script created in this project."));
+		EditorNode::get_singleton()->show_warning(TTR("Choose a C++ script with a registered GDCLASS declaration."));
 		return;
 	}
 	const String name = CppProject::class_name(p_path);
 	if (!ClassDB::class_exists(name)) {
-		EditorNode::get_singleton()->show_warning(vformat(TTR("The C++ class %s is not loaded. Rebuild it using Attach Script."), name));
+		EditorNode::get_singleton()->show_warning(vformat(TTR("The C++ class %s is not loaded. Check the build in Output and save the source to retry."), name));
 		return;
 	}
 	_apply_cpp_class(p_node, name);

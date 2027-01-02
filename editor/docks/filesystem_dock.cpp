@@ -44,6 +44,8 @@
 #include "core/templates/list.h"
 #include "editor/docks/editor_dock_manager.h"
 #include "editor/docks/import_dock.h"
+#include "editor/script/cpp_project.h"
+#include "scene/resources/animated_texture.h"
 #include "editor/docks/scene_tree_dock.h"
 #include "editor/editor_interface.h"
 #include "editor/editor_node.h"
@@ -231,7 +233,27 @@ static String cpp_icon_type(const String &p_path, const String &p_type) {
 	return p_type;
 }
 
-Ref<Texture2D> FileSystemDock::_get_tree_item_icon(bool p_is_valid, const String &p_file_type, const String &p_icon_path) {
+static bool loading_asset(const String &p_path) {
+	return EditorFileSystem::get_singleton()->is_import_pending(p_path) || CppProject::status(p_path) == CppProject::Status::BUILDING;
+}
+
+Ref<Texture2D> FileSystemDock::_get_tree_item_icon(const String &p_path, bool p_is_valid, const String &p_file_type, const String &p_icon_path) {
+	if (loading_asset(p_path)) {
+		if (loading_icon.is_null()) {
+			Ref<AnimatedTexture> spinner;
+			spinner.instantiate();
+			spinner->set_frames(8);
+			for (int frame = 0; frame < 8; frame++) {
+				spinner->set_frame_duration(frame, 0.125);
+				spinner->set_frame_texture(frame, get_editor_theme_icon("Progress" + itos(frame + 1)));
+			}
+			loading_icon = spinner;
+		}
+		return loading_icon;
+	}
+	if (CppProject::status(p_path) == CppProject::Status::FAILED) {
+		return get_editor_theme_icon(SNAME("ImportFail"));
+	}
 	if (!p_icon_path.is_empty()) {
 		Ref<Texture2D> icon = ResourceLoader::load(p_icon_path);
 		if (icon.is_valid()) {
@@ -340,7 +362,7 @@ void FileSystemDock::_create_tree(TreeItem *p_parent, EditorFileSystemDirectory 
 			const String file_metadata = lpath.path_join(file_info.name);
 			file_item->set_text(0, file_info.name);
 			file_item->set_structured_text_bidi_override(0, TextServer::STRUCTURED_TEXT_FILE);
-			file_item->set_icon(0, _get_tree_item_icon(!file_info.import_broken, cpp_icon_type(file_metadata, file_info.type), file_info.icon_path));
+			file_item->set_icon(0, _get_tree_item_icon(file_metadata, !file_info.import_broken, cpp_icon_type(file_metadata, file_info.type), file_info.icon_path));
 			if (da->is_link(file_metadata)) {
 				file_item->set_icon_overlay(0, get_editor_theme_icon(SNAME("LinkOverlay")));
 				// TRANSLATORS: This is a tooltip for a file that is a symbolic link to another file.
@@ -465,7 +487,7 @@ void FileSystemDock::_update_tree(const Vector<String> &p_uncollapsed_paths, boo
 			int index;
 			EditorFileSystemDirectory *dir = EditorFileSystem::get_singleton()->find_file(favorite, &index);
 			if (dir) {
-				icon = _get_tree_item_icon(dir->get_file_import_is_valid(index), cpp_icon_type(dir->get_file(index), dir->get_file_type(index)), dir->get_file_icon_path(index));
+				icon = _get_tree_item_icon(favorite, dir->get_file_import_is_valid(index), cpp_icon_type(dir->get_file(index), dir->get_file_type(index)), dir->get_file_icon_path(index));
 			} else {
 				icon = get_editor_theme_icon(SNAME("File"));
 			}
@@ -673,6 +695,7 @@ void FileSystemDock::_notification(int p_what) {
 		case NOTIFICATION_TRANSLATION_CHANGED:
 		case NOTIFICATION_LAYOUT_DIRECTION_CHANGED:
 		case NOTIFICATION_THEME_CHANGED: {
+			loading_icon.unref();
 			_update_display_mode(true);
 
 			StringName mode_icon = "Panels1";
@@ -935,7 +958,7 @@ void FileSystemDock::_file_list_thumbnail_done(const String &p_path, const Ref<T
 				thumbnail = p_preview;
 			}
 
-			if (thumbnail.is_valid()) {
+			if (thumbnail.is_valid() && !loading_asset(p_path) && CppProject::status(p_path) == CppProject::Status::IDLE) {
 				files->set_item_icon(p_index, _apply_thumbnail_filter(thumbnail, p_path));
 			}
 		}
@@ -953,7 +976,7 @@ void FileSystemDock::_tree_thumbnail_done(const String &p_path, const Ref<Textur
 void FileSystemDock::_apply_pending_tree_thumbnails() {
 	for (const PendingTreeThumbnail &pending : pending_tree_thumbnails) {
 		TreeItem *item = ObjectDB::get_instance<TreeItem>(pending.item);
-		if (item) {
+		if (item && !loading_asset(pending.path) && CppProject::status(pending.path) == CppProject::Status::IDLE) {
 			item->set_icon(0, _apply_thumbnail_filter(pending.preview, pending.path));
 		}
 	}
@@ -1306,8 +1329,13 @@ void FileSystemDock::_update_file_list(bool p_keep_selection, const Vector<Strin
 		String tooltip = fpath;
 
 		// Select the icons.
-		type_icon = _get_tree_item_icon(!finfo->import_broken, cpp_icon_type(fpath, finfo->type), finfo->icon_path);
-		if (!finfo->import_broken) {
+		type_icon = _get_tree_item_icon(fpath, !finfo->import_broken, cpp_icon_type(fpath, finfo->type), finfo->icon_path);
+		if (loading_asset(fpath)) {
+			big_icon = file_thumbnail;
+		} else if (CppProject::status(fpath) == CppProject::Status::FAILED) {
+			big_icon = file_thumbnail_broken;
+			tooltip += "\n" + TTR("C++ build failed. See the Output panel for details.");
+		} else if (!finfo->import_broken) {
 			big_icon = file_thumbnail;
 		} else {
 			big_icon = file_thumbnail_broken;
@@ -3137,6 +3165,7 @@ void FileSystemDock::fix_dependencies(const String &p_for_file) {
 }
 
 void FileSystemDock::update_all() {
+	loading_icon.unref();
 	if (tree->is_visible()) {
 		_update_tree(get_uncollapsed_paths(), false, false);
 	}

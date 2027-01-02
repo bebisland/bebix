@@ -172,14 +172,52 @@ def migrate(root, cache):
 
 
 def script_header(source):
-    return source if source.suffix == ".hpp" else source.with_suffix(".h")
+    if source.suffix == ".cpp":
+        for suffix in (".h", ".hpp"):
+            header = source.with_suffix(suffix)
+            if header.is_file():
+                return header
+    return source
+
+
+def discover(root, previous, paired):
+    scripts = {}
+    for source in project_files(root, (".hpp", ".cpp")):
+        header = script_header(source)
+        if source.suffix == ".hpp" and source.with_suffix(".cpp").is_file():
+            continue
+        if header.is_symlink():
+            continue
+        declaration = re.sub(r"/\*.*?\*/|//[^\n]*", "", header.read_text(errors="replace"), flags=re.S)
+        match = DECLARATION.search(declaration)
+        if not match or not re.search(r"\bclass\s+" + re.escape(match[1]) + r"(?:\s+final)?\s*:", declaration):
+            continue
+        path = source.relative_to(root).as_posix()
+        if scripts.setdefault(match[1], path) != path:
+            raise SystemExit(f"Duplicate C++ class {match[1]}")
+    # An incomplete save or syntax error should fail compilation without
+    # detaching a script from its nodes. A deleted .h of a pair is different.
+    for name, path in previous.items():
+        source = root / path
+        if (
+            source.suffix in (".cpp", ".hpp")
+            and source.is_file()
+            and source.resolve().is_relative_to(root)
+            and name not in scripts
+            and path not in scripts.values()
+        ):
+            if source.suffix == ".hpp" and source.with_suffix(".cpp").is_file():
+                continue
+            if path not in paired or script_header(source) != source:
+                scripts[name] = path
+    return scripts
 
 
 # Skip quoted values (including multiline shader code) and comments. Only edit
 # the type attribute in a node declaration, preserving UIDs and all properties.
 NODE_TAG = re.compile(r'(?m)^\[node (?:[^"\r\n]|"(?:[^"\\]|\\.)*")*\](?=\r?$)|"(?:[^"\\]|\\.)*"|;[^\n]*')
 ATTRIBUTE = re.compile(r' (type|instance|instance_placeholder)=("(?:[^"\\]|\\.)*"|ExtResource\()|"(?:[^"\\]|\\.)*"')
-DECLARATION = re.compile(r"GDCLASS\(\s*(\w+Script)\s*,\s*(?:godot::)?(\w+)\s*\)")
+DECLARATION = re.compile(r"\bGDCLASS\s*\(\s*(\w+)\s*,\s*(?:godot::)?(\w+)\s*\)")
 
 
 def project_files(root, suffixes):
@@ -234,22 +272,10 @@ def prepare(root, legacy_bases=None):
     base_file = cache / "bases.json"
     bases = json.loads(base_file.read_text()) if base_file.exists() else (legacy_bases or {})
     previous = json.loads(manifest.read_text()) if manifest.exists() else {}
-    scripts = {
-        name: path
-        for name, path in previous.items()
-        if Path(path).suffix in (".cpp", ".hpp") and (root / path).is_file() and script_header(root / path).is_file()
-    }
-    # Also recover older manifests that dropped entries during an atomic save.
-    if not manifest.exists() or not base_file.exists() or len(scripts) != len(previous):
-        for source in project_files(root, (".hpp", ".cpp")):
-            header = script_header(source)
-            if not header.is_file():
-                continue
-            match = DECLARATION.search(header.read_text(errors="replace"))
-            if match:
-                path = source.relative_to(root).as_posix()
-                if scripts.setdefault(match[1], path) != path:
-                    raise SystemExit(f"Duplicate C++ class {match[1]}")
+    pairs = cache / "pairs.json"
+    paired = json.loads(pairs.read_text()) if pairs.exists() else [p for p in previous.values() if p.endswith(".cpp")]
+    scripts = discover(root, previous, paired)
+    paired = [path for path in scripts.values() if script_header(root / path) != root / path]
     for name, path in scripts.items():
         header = script_header(root / path)
         match = DECLARATION.search(header.read_text(errors="replace"))
@@ -268,6 +294,7 @@ def prepare(root, legacy_bases=None):
             write(cache / "compile_commands.json", "[]\n")
     write(manifest, json.dumps(scripts, indent=4) + "\n")
     write(base_file, json.dumps({k: v for k, v in bases.items() if k in scripts}, indent=4) + "\n")
+    write(pairs, json.dumps(paired, indent=4) + "\n")
     return scripts
 
 
@@ -285,7 +312,7 @@ def create(root, scripts, path, name, base):
         or any(c in str(source) for c in '"\n;\\')
     ):
         raise SystemExit("Choose a .hpp or .cpp path inside the project.")
-    header = script_header(source)
+    header = source if source.suffix == ".hpp" else source.with_suffix(".h")
     manifest = root / CACHE / "game.cpp.json"
     if scripts.get(name) == path:
         return
@@ -370,6 +397,9 @@ void {name}::_process(double delta) {{
 """,
         )
     scripts[name] = path
+    if source.suffix == ".cpp":
+        pairs = manifest.with_name("pairs.json")
+        write(pairs, json.dumps([*json.loads(pairs.read_text()), path], indent=4) + "\n")
     base_file = manifest.with_name("bases.json")
     bases = json.loads(base_file.read_text())
     bases[name] = base
@@ -380,6 +410,9 @@ void {name}::_process(double delta) {{
 def build(args):
     root = Path(args.project).resolve()
     scripts = prepare(root)
+    if args.sync and not scripts:
+        return
+    setup(update=False)
     if args.create:
         create(root, scripts, *args.create)
     output = root / CACHE / "bin"
@@ -411,7 +444,7 @@ def build(args):
             raise SystemExit("Invalid C++ source path or class name.")
         includes += f'#include "{script_header(source)}"\n'
         registrations.append(f"    GDREGISTER_RUNTIME_CLASS({name});")
-        if source.suffix == ".cpp":
+        if source.suffix == ".cpp" and script_header(source) != source:
             sources.append(f"  [[{source}]]")
     write(folder / "register.cpp", includes + ENTRY.replace("REGISTRATIONS", "\n".join(registrations)))
     write(folder / "sources.cmake", "set(GAME_SOURCES\n" + "\n".join(sources) + "\n)\n")
@@ -468,6 +501,10 @@ def build(args):
     if not destination.exists() or not filecmp.cmp(folder / library, destination, shallow=False):
         temporary = output / (library + ".tmp")
         shutil.copyfile(folder / library, temporary)
+        # Godot compares mtimes at second precision when checking for a reload.
+        if destination.exists() and int(temporary.stat().st_mtime) == int(destination.stat().st_mtime):
+            stamp = int(temporary.stat().st_mtime) + 1
+            os.utime(temporary, (stamp, stamp))
         temporary.replace(destination)
     write(root / CACHE / "game.gdextension", descriptor(f"{CACHE}/bin"))
 
@@ -476,6 +513,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("project", nargs="?")
     parser.add_argument("--editor-log")
+    parser.add_argument("--sync", action="store_true")
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--legacy-bases", type=json.loads)
     parser.add_argument("--setup", action="store_true")
@@ -496,8 +534,8 @@ if __name__ == "__main__":
     if args.prepare:
         prepare(Path(args.project).resolve(), args.legacy_bases)
         sys.exit(0)
-    if args.setup or args.project:
-        setup(update=args.setup)
+    if args.setup:
+        setup(update=True)
     if args.project:
         try:
             build(args)
