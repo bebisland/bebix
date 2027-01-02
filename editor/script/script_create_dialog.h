@@ -79,6 +79,12 @@ class ScriptCreateDialog : public ConfirmationDialog {
 	bool built_in_enabled = true;
 	bool load_enabled = true;
 	int default_language;
+	int cpp_index = -1;
+	String cpp_pending_path;
+	String cpp_pending_base;
+	uint64_t cpp_started = 0;
+	bool cpp_closed = false;
+	void _poll_cpp_build();
 	bool re_check_path = false;
 	bool missing_base_dir = false;
 

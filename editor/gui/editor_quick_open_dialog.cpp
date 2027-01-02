@@ -45,6 +45,7 @@
 #include "editor/gui/editor_toaster.h"
 #include "editor/inspector/editor_resource_preview.h"
 #include "editor/inspector/multi_node_edit.h"
+#include "editor/script/cpp_project.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/gui/check_button.h"
@@ -139,7 +140,7 @@ EditorQuickOpenDialog::EditorQuickOpenDialog() {
 }
 
 String EditorQuickOpenDialog::get_dialog_title(const Vector<StringName> &p_base_types) {
-	if (p_base_types.size() > 1) {
+	if (p_base_types.size() > 1 && !p_base_types.has(SNAME("CppScript"))) {
 		return TTR("Select Resource");
 	}
 
@@ -678,6 +679,11 @@ void QuickOpenResultContainer::_find_uids_in_folder(EditorFileSystemDirectory *p
 		}
 
 		const StringName engine_type = p_directory->get_file_type(i);
+		if (engine_type == SNAME("TextFile") && base_types.has(SNAME("CppScript")) && CppProject::is_source(p_directory->get_file_path(i))) {
+			uids.push_back(uid);
+			filetypes.insert(uid, p_directory->get_file(i).has_extension("cpp") ? SNAME("CppScript") : SNAME("CppHeader"));
+			continue;
+		}
 		const StringName script_type = p_directory->get_file_resource_script_class(i);
 
 		const bool is_engine_type = script_type == StringName();

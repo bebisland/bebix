@@ -136,6 +136,7 @@
 #include "editor/scene/material_editor_plugin.h"
 #include "editor/scene/particle_process_material_editor_plugin.h"
 #include "editor/scene/sprite_frames_editor_plugin.h"
+#include "editor/script/cpp_project.h"
 #include "editor/script/editor_script.h"
 #include "editor/script/find_in_files.h"
 #include "editor/script/script_text_editor.h"
@@ -8979,6 +8980,9 @@ EditorNode::EditorNode() {
 		other_file_extensions.insert(E);
 	}
 
+	force_textfile_extensions.insert("cpp");
+	force_textfile_extensions.insert("h");
+	force_textfile_extensions.insert("hpp");
 	force_textfile_extensions.insert("csv"); // CSV translation source, has `Translation` resource type, but not loadable as resource.
 
 	resource_preview = memnew(EditorResourcePreview);
@@ -9821,6 +9825,7 @@ EditorNode::EditorNode() {
 	editor_plugins_force_over = memnew(EditorPluginList);
 	editor_plugins_force_input_forwarding = memnew(EditorPluginList);
 
+	CppProject::initialize();
 	Ref<GDExtensionExportPlugin> gdextension_export_plugin;
 	gdextension_export_plugin.instantiate();
 

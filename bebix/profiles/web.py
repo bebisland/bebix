@@ -10,3 +10,4 @@ scu_build = "yes"
 scu_limit = 8
 
 threads = "no"
+dlink_enabled = "yes"

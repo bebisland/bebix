@@ -223,7 +223,7 @@ Node *SceneState::instantiate(GenEditState p_edit_state) const {
 	return _instantiate(p_edit_state, nullptr);
 }
 
-Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNodePathProperties> *r_parent_deferred_node_paths) const {
+Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNodePathProperties> *r_parent_deferred_node_paths, const StringName &p_root_type) const {
 	// Nodes where instantiation failed (because something is missing.)
 	List<Node *> stray_instances;
 
@@ -297,11 +297,14 @@ Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNo
 		MissingNode *missing_node = nullptr;
 		bool is_inherited_scene = false;
 
+		// A scene instance can specialize its root with a native GDExtension subclass.
+		// Construct it before properties, internal references and signals are restored.
+		const StringName &root_type = (i == 0 && p_root_type != StringName()) ? p_root_type : (n.type == TYPE_INSTANTIATED ? StringName::EMPTY : snames[n.type]);
 		if (i == 0 && base_scene_idx >= 0) {
 			// Scene inheritance on root node.
 			Ref<PackedScene> sdata = props[base_scene_idx];
 			ERR_FAIL_COND_V(sdata.is_null(), nullptr);
-			node = sdata->_instantiate(p_edit_state == GEN_EDIT_STATE_DISABLED ? PackedScene::GEN_EDIT_STATE_DISABLED : PackedScene::GEN_EDIT_STATE_INSTANCE, &deferred_node_paths); // Only main gets main edit state.
+			node = sdata->_instantiate(p_edit_state == GEN_EDIT_STATE_DISABLED ? PackedScene::GEN_EDIT_STATE_DISABLED : PackedScene::GEN_EDIT_STATE_INSTANCE, &deferred_node_paths, root_type); // Only main gets main edit state.
 			ERR_FAIL_NULL_V(node, nullptr);
 			if (p_edit_state != GEN_EDIT_STATE_DISABLED) {
 				node->set_scene_inherited_state(sdata->get_state());
@@ -314,7 +317,7 @@ Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNo
 				if (disable_placeholders) {
 					Ref<PackedScene> sdata = ResourceLoader::load(scene_path, "PackedScene");
 					if (sdata.is_valid()) {
-						node = sdata->instantiate(p_edit_state == GEN_EDIT_STATE_DISABLED ? PackedScene::GEN_EDIT_STATE_DISABLED : PackedScene::GEN_EDIT_STATE_INSTANCE);
+						node = sdata->_instantiate(p_edit_state == GEN_EDIT_STATE_DISABLED ? PackedScene::GEN_EDIT_STATE_DISABLED : PackedScene::GEN_EDIT_STATE_INSTANCE, nullptr, root_type);
 						ERR_FAIL_NULL_V(node, nullptr);
 					} else if (ResourceLoader::is_creating_missing_resources_if_class_unavailable_enabled()) {
 						missing_node = memnew(MissingNode);
@@ -334,7 +337,7 @@ Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNo
 				Ref<Resource> res = props[n.instance & FLAG_MASK];
 				Ref<PackedScene> sdata = res;
 				if (sdata.is_valid()) {
-					node = sdata->instantiate(p_edit_state == GEN_EDIT_STATE_DISABLED ? PackedScene::GEN_EDIT_STATE_DISABLED : PackedScene::GEN_EDIT_STATE_INSTANCE);
+					node = sdata->_instantiate(p_edit_state == GEN_EDIT_STATE_DISABLED ? PackedScene::GEN_EDIT_STATE_DISABLED : PackedScene::GEN_EDIT_STATE_INSTANCE, nullptr, root_type);
 					ERR_FAIL_NULL_V_MSG(node, nullptr, vformat("Failed to load scene dependency: \"%s\". Make sure the required scene is valid.", sdata->get_path()));
 				} else if (ResourceLoader::is_creating_missing_resources_if_class_unavailable_enabled()) {
 					missing_node = memnew(MissingNode);
@@ -386,7 +389,15 @@ Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNo
 			}
 		} else {
 			// Node belongs to this scene and must be created.
-			Object *obj = ClassDB::instantiate(snames[n.type]);
+			StringName type = snames[n.type];
+			if (i == 0 && p_root_type != StringName() && p_root_type != type) {
+				if (ClassDB::is_gdextension(p_root_type) && ClassDB::can_instantiate(p_root_type) && ClassDB::is_parent_class(p_root_type, type)) {
+					type = p_root_type;
+				} else {
+					WARN_PRINT(vformat("Cannot apply extension class '%s' to scene root of type '%s'.", p_root_type, type));
+				}
+			}
+			Object *obj = ClassDB::instantiate(type);
 
 			node = Object::cast_to<Node>(obj);
 
@@ -799,7 +810,7 @@ Variant SceneState::make_local_resource(Variant &p_value, const SceneState::Node
 
 	Node *base = (p_i == 0 || p_node->is_instance()) ? p_node : (p_node->get_owner() ? p_node->get_owner() : p_ret_nodes[0]);
 
-	if (p_node_data.type == TYPE_INSTANTIATED) { // For the (root) nodes of sub-scenes, treat them as parts of the sub-scenes.
+	if (p_node_data.type == TYPE_INSTANTIATED || p_node_data.instance >= 0) { // For the (root) nodes of sub-scenes, treat them as parts of the sub-scenes.
 		return get_remap_resource(res, p_resources_local_to_scenes, p_node->get(p_sname), base);
 	}
 
@@ -1145,8 +1156,9 @@ Error SceneState::_parse_node(Node *p_owner, Node *p_node, int p_parent_idx, Has
 
 	// Save the right type. If this node was created by an instance
 	// then flag that the node should not be created but reused
-	if (states_stack.is_empty() && !is_editable_instance) {
-		//This node is not part of an instantiation process, so save the type.
+	const bool extension_root = (nd.instance >= 0 || (p_node == p_owner && base_scene_idx >= 0)) && ClassDB::is_gdextension(p_node->get_class_name());
+	if (extension_root || (states_stack.is_empty() && !is_editable_instance)) {
+		// Store the local type alongside any instance reference.
 		if (missing_node != nullptr) {
 			// It's a missing node (type non existent on load).
 			nd.type = _nm_get_string(missing_node->get_original_class(), name_map);
@@ -2627,12 +2639,12 @@ Node *PackedScene::instantiate(GenEditState p_edit_state) const {
 	return _instantiate(p_edit_state, nullptr);
 }
 
-Node *PackedScene::_instantiate(GenEditState p_edit_state, LocalVector<SceneState::DeferredNodePathProperties> *r_parent_deferred_node_paths) const {
+Node *PackedScene::_instantiate(GenEditState p_edit_state, LocalVector<SceneState::DeferredNodePathProperties> *r_parent_deferred_node_paths, const StringName &p_root_type) const {
 #ifndef TOOLS_ENABLED
 	ERR_FAIL_COND_V_MSG(p_edit_state != GEN_EDIT_STATE_DISABLED, nullptr, "Edit state is only for editors, does not work without tools compiled.");
 #endif
 
-	Node *s = state->_instantiate((SceneState::GenEditState)p_edit_state, r_parent_deferred_node_paths);
+	Node *s = state->_instantiate((SceneState::GenEditState)p_edit_state, r_parent_deferred_node_paths, p_root_type);
 	if (!s) {
 		return nullptr;
 	}

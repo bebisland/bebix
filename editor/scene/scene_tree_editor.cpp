@@ -47,6 +47,7 @@
 #include "editor/gui/filter_line_edit.h"
 #include "editor/scene/3d/node_3d_editor_plugin.h"
 #include "editor/scene/canvas_item_editor_plugin.h"
+#include "editor/script/cpp_project.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
@@ -211,6 +212,11 @@ void SceneTreeEditor::_cell_button_pressed(Object *p_item, int p_column, int p_i
 		Ref<Script> script_typed = n->get_script();
 		if (script_typed.is_valid()) {
 			emit_signal(SNAME("open_script"), script_typed);
+		} else {
+			const String cpp = CppProject::source_path(n->get_class_name());
+			if (!cpp.is_empty()) {
+				EditorNode::get_singleton()->load_resource(cpp);
+			}
 		}
 
 	} else if (p_id == BUTTON_ACTIVE) {
@@ -725,6 +731,11 @@ void SceneTreeEditor::_update_node(Node *p_node, TreeItem *p_item, bool p_part_o
 			}
 			p_item->add_button(0, get_editor_theme_icon(SNAME("Script")), BUTTON_SCRIPT, false, TTR("Open Script:") + " " + scr->get_path() + additional_notes);
 			p_item->set_button_color(0, p_item->get_button_count(0) - 1, button_color);
+		} else {
+			const String cpp = CppProject::source_path(p_node->get_class_name());
+			if (!cpp.is_empty()) {
+				p_item->add_button(0, get_editor_theme_icon(SNAME("CppScript")), BUTTON_SCRIPT, false, TTR("Open C++ source") + " " + cpp);
+			}
 		}
 
 		if (p_node->has_meta("_edit_lock_")) {
@@ -2133,7 +2144,7 @@ bool SceneTreeEditor::can_drop_data_fw(const Point2 &p_point, const Variant &p_d
 			return false; // TODO Weird?
 		}
 
-		if (_is_script_type(EditorFileSystem::get_singleton()->get_file_type(files[0]))) {
+		if (_is_script_type(EditorFileSystem::get_singleton()->get_file_type(files[0])) || (files.size() == 1 && CppProject::is_source(files[0]))) {
 			tree->set_drop_mode_flags(Tree::DROP_MODE_ON_ITEM);
 			return _has_drop_selection(item, p_point);
 		}
@@ -2175,7 +2186,7 @@ bool SceneTreeEditor::can_drop_data_fw(const Point2 &p_point, const Variant &p_d
 		ScriptEditorBase *se = Object::cast_to<ScriptEditorBase>(d["script_list_element"]);
 		if (se) {
 			Ref<Resource> sr = se->get_edited_resource();
-			if (_is_script_type(sr->get_class())) {
+			if (sr.is_valid() && (_is_script_type(sr->get_class()) || CppProject::is_source(sr->get_path()))) {
 				tree->set_drop_mode_flags(Tree::DROP_MODE_ON_ITEM);
 				return _has_drop_selection(item, p_point);
 			}
@@ -2230,7 +2241,7 @@ void SceneTreeEditor::drop_data_fw(const Point2 &p_point, const Variant &p_data,
 		Vector<String> files = d["files"];
 
 		String ftype = EditorFileSystem::get_singleton()->get_file_type(files[0]);
-		if (_is_script_type(ftype)) {
+		if (_is_script_type(ftype) || (files.size() == 1 && CppProject::is_source(files[0]))) {
 			emit_signal(SNAME("script_dropped"), files[0], n);
 		} else {
 			emit_signal(SNAME("files_dropped"), files, n, section);
@@ -2241,7 +2252,7 @@ void SceneTreeEditor::drop_data_fw(const Point2 &p_point, const Variant &p_data,
 		ScriptEditorBase *se = Object::cast_to<ScriptEditorBase>(d["script_list_element"]);
 		if (se) {
 			Ref<Resource> sr = se->get_edited_resource();
-			if (_is_script_type(sr->get_class())) {
+			if (sr.is_valid() && (_is_script_type(sr->get_class()) || CppProject::is_source(sr->get_path()))) {
 				// Check if we are setting a built-in script from another scene.
 				if (sr->is_built_in()) {
 					String src_scene = sr->get_path().get_slice("::", 0);

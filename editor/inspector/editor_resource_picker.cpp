@@ -46,6 +46,7 @@
 #include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/editor_resource_preview.h"
 #include "editor/plugins/editor_resource_conversion_plugin.h"
+#include "editor/script/cpp_project.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
@@ -99,6 +100,30 @@ static bool _has_sub_resources(const Ref<Resource> &p_res) {
 	return false;
 }
 
+String EditorResourcePicker::_cpp_source() const {
+	const EditorScriptPicker *picker = Object::cast_to<EditorScriptPicker>(this);
+	if (!picker || !picker->get_script_owner() || edited_resource.is_valid()) {
+		return {};
+	}
+	return CppProject::source_path(picker->get_script_owner()->get_class_name());
+}
+
+String EditorResourcePicker::_dropped_cpp_source(const Dictionary &p_data) const {
+	if (!Object::cast_to<EditorScriptPicker>(this)) {
+		return {};
+	}
+	const String type = p_data.get("type", "");
+	if (type == "script_list_element" || type == "resource") {
+		const Ref<Resource> resource = _get_dropped_resource(p_data);
+		return resource.is_valid() && CppProject::is_source(resource->get_path()) ? resource->get_path() : String();
+	}
+	if (type != "files") {
+		return {};
+	}
+	const Vector<String> files = p_data.get("files", PackedStringArray());
+	return files.size() == 1 && CppProject::is_source(files[0]) ? files[0] : String();
+}
+
 void EditorResourcePicker::_update_resource() {
 	String resource_path;
 	if (edited_resource.is_valid() && edited_resource->get_path().is_resource_file()) {
@@ -111,9 +136,10 @@ void EditorResourcePicker::_update_resource() {
 
 		assign_button->set_custom_minimum_size(assign_button_min_size);
 		if (edited_resource == Ref<Resource>()) {
-			assign_button->set_button_icon(Ref<Texture2D>());
-			assign_button->set_text(TTR("<empty>"));
-			assign_button->set_tooltip_text("");
+			const String cpp = _cpp_source();
+			assign_button->set_button_icon(cpp.is_empty() ? Ref<Texture2D>() : get_editor_theme_icon(SNAME("CppScript")));
+			assign_button->set_text(cpp.is_empty() ? TTR("<empty>") : cpp.get_file());
+			assign_button->set_tooltip_text(cpp);
 		} else {
 			assign_button->set_button_icon(EditorNode::get_singleton()->get_object_icon(edited_resource.operator->()));
 
@@ -191,11 +217,7 @@ void EditorResourcePicker::_update_resource() {
 		make_unique_button->set_tooltip_text(tooltip);
 	}
 
-	assign_button->set_disabled(!editable && edited_resource.is_null());
-	quick_load_button->set_visible(editable && edited_resource.is_null());
-	if (quick_create_button) {
-		quick_create_button->set_visible(quick_load_button->is_visible());
-	}
+	set_editable(editable);
 }
 
 void EditorResourcePicker::_update_resource_preview(const String &p_path, const Ref<Texture2D> &p_preview, const Ref<Texture2D> &p_small_preview, ObjectID p_obj) {
@@ -236,6 +258,11 @@ void EditorResourcePicker::_update_resource_preview(const String &p_path, const 
 }
 
 void EditorResourcePicker::_resource_selected() {
+	const String cpp = _cpp_source();
+	if (!cpp.is_empty()) {
+		callable_mp(EditorNode::get_singleton(), &EditorNode::load_resource).call_deferred(cpp, false);
+		return;
+	}
 	if (edited_resource.is_null()) {
 		edit_button->set_pressed(true);
 		_update_menu();
@@ -251,6 +278,16 @@ void EditorResourcePicker::_resource_changed() {
 }
 
 void EditorResourcePicker::_file_selected(const String &p_path) {
+	EditorScriptPicker *picker = Object::cast_to<EditorScriptPicker>(this);
+	if (picker && (p_path.has_extension("cpp") || p_path.has_extension("h") || p_path.has_extension("hpp"))) {
+		// Replacing the node destroys this picker and its file dialog.
+		callable_mp(SceneTreeDock::get_singleton(), &SceneTreeDock::attach_cpp_script).call_deferred(picker->get_script_owner(), p_path);
+		return;
+	}
+	if (!_cpp_source().is_empty()) {
+		EditorNode::get_singleton()->show_warning(TTR("Clear the C++ class before attaching another script language."));
+		return;
+	}
 	Ref<Resource> loaded_resource = ResourceLoader::load(p_path);
 	ERR_FAIL_COND_MSG(loaded_resource.is_null(), "Cannot load resource from path '" + p_path + "'.");
 
@@ -484,6 +521,11 @@ void EditorResourcePicker::_edit_menu_cbk(int p_which) {
 				file_dialog->connect("file_selected", callable_mp(this, &EditorResourcePicker::_file_selected));
 			}
 
+			if (Object::cast_to<EditorScriptPicker>(this)) {
+				valid_extensions.insert("cpp");
+				valid_extensions.insert("hpp");
+				valid_extensions.insert("h");
+			}
 			file_dialog->clear_filters();
 			for (const String &E : valid_extensions) {
 				file_dialog->add_filter("*." + E, E.to_upper());
@@ -501,7 +543,11 @@ void EditorResourcePicker::_edit_menu_cbk(int p_which) {
 			}
 
 			EditorQuickOpenDialog *quick_open = EditorNode::get_singleton()->get_quick_open_dialog();
-			if (resource_owner) {
+			if (Object::cast_to<EditorScriptPicker>(this) && CppProject::enabled()) {
+				CppProject::ensure_source_uids();
+				base_types.push_back(SNAME("CppScript"));
+				quick_open->popup_dialog(base_types, callable_mp(this, &EditorResourcePicker::_file_selected));
+			} else if (resource_owner) {
 				quick_open->popup_dialog_for_property(base_types, resource_owner, property_path, callable_mp(this, &EditorResourcePicker::_file_selected));
 			} else {
 				quick_open->popup_dialog(base_types, callable_mp(this, &EditorResourcePicker::_file_selected));
@@ -936,6 +982,12 @@ bool EditorResourcePicker::_is_drop_valid(const Dictionary &p_drag_data) const {
 		return true;
 	}
 
+	if (!_dropped_cpp_source(p_drag_data).is_empty()) {
+		return edited_resource.is_null();
+	}
+	if (!_cpp_source().is_empty()) {
+		return false;
+	}
 	Ref<Resource> res = _get_dropped_resource(p_drag_data);
 	if (res.is_null()) {
 		return false;
@@ -1034,6 +1086,11 @@ bool EditorResourcePicker::can_drop_data_fw(const Point2 &p_point, const Variant
 }
 
 void EditorResourcePicker::drop_data_fw(const Point2 &p_point, const Variant &p_data, Control *p_from) {
+	const String cpp = _dropped_cpp_source(p_data);
+	if (!cpp.is_empty()) {
+		_file_selected(cpp);
+		return;
+	}
 	Ref<Resource> dropped_resource = _get_dropped_resource(p_data);
 	if (dropped_resource.is_valid()) {
 		_ensure_allowed_types();
@@ -1310,8 +1367,9 @@ void EditorResourcePicker::set_resource_owner(Object *p_object) {
 
 void EditorResourcePicker::set_editable(bool p_editable) {
 	editable = p_editable;
-	assign_button->set_disabled(!editable && edited_resource.is_null());
-	quick_load_button->set_visible(editable && edited_resource.is_null());
+	const bool empty = edited_resource.is_null() && _cpp_source().is_empty();
+	assign_button->set_disabled(!editable && empty);
+	quick_load_button->set_visible(editable && empty);
 	if (quick_create_button) {
 		quick_create_button->set_visible(quick_load_button->is_visible());
 	}
@@ -1623,18 +1681,22 @@ void EditorScriptPicker::_notification(int p_what) {
 }
 
 void EditorScriptPicker::_create_builtin_script() {
+	Node *script_owner = get_script_owner();
 	if (script_owner && is_editable() && get_edited_resource().is_null()) {
 		SceneTreeDock::get_singleton()->attach_builtin_script(script_owner);
 	}
 }
 
 void EditorScriptPicker::set_create_options(Object *p_menu_node) {
+	Node *script_owner = get_script_owner();
 	PopupMenu *menu_node = Object::cast_to<PopupMenu>(p_menu_node);
 	if (!menu_node) {
 		return;
 	}
 
-	if (!(script_owner && script_owner->has_meta(SceneStringName(_custom_type_script)))) {
+	if (script_owner && get_edited_resource().is_null() && !CppProject::source_path(script_owner->get_class_name()).is_empty()) {
+		menu_node->add_icon_item(get_editor_theme_icon(SNAME("Clear")), TTR("Clear"), OBJ_MENU_CLEAR_CPP);
+	} else if (!(script_owner && script_owner->has_meta(SceneStringName(_custom_type_script)))) {
 		menu_node->add_icon_item(get_editor_theme_icon(SNAME("ScriptCreate")), TTR("New Script..."), OBJ_MENU_NEW_SCRIPT);
 	}
 
@@ -1648,7 +1710,14 @@ void EditorScriptPicker::set_create_options(Object *p_menu_node) {
 }
 
 bool EditorScriptPicker::handle_menu_selected(int p_which) {
+	Node *script_owner = get_script_owner();
 	switch (p_which) {
+		case OBJ_MENU_CLEAR_CPP: {
+			if (script_owner) {
+				callable_mp(SceneTreeDock::get_singleton(), &SceneTreeDock::attach_cpp_script).call_deferred(script_owner, String());
+			}
+			return true;
+		}
 		case OBJ_MENU_NEW_SCRIPT: {
 			if (script_owner) {
 				SceneTreeDock::get_singleton()->open_script_dialog(script_owner, false);
@@ -1668,11 +1737,11 @@ bool EditorScriptPicker::handle_menu_selected(int p_which) {
 }
 
 void EditorScriptPicker::set_script_owner(Node *p_owner) {
-	script_owner = p_owner;
+	script_owner_id = p_owner ? p_owner->get_instance_id() : ObjectID();
 }
 
 Node *EditorScriptPicker::get_script_owner() const {
-	return script_owner;
+	return ObjectDB::get_instance<Node>(script_owner_id);
 }
 
 void EditorScriptPicker::_bind_methods() {

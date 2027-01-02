@@ -233,6 +233,9 @@ class SceneTreeDock : public EditorDock {
 	void _node_selected();
 	void _node_renamed();
 	void _script_created(Ref<Script> p_script);
+	ObjectID cpp_target;
+	void _apply_cpp_class(Node *p_target, const String &p_class);
+	void _cpp_class_created(const String &p_class);
 	void _attach_script(Ref<Script> p_script, const List<Node *> &p_nodes);
 	void _shader_created(Ref<Shader> p_shader);
 	void _script_creation_closed();
@@ -382,6 +385,7 @@ public:
 
 	void replace_node(Node *p_node, Node *p_by_node);
 
+	void attach_cpp_script(Node *p_node, const String &p_path);
 	void attach_script_to_selected(bool p_extend);
 	void open_script_dialog(Node *p_for_node, bool p_extend);
 	void attach_builtin_script(Node *p_node);

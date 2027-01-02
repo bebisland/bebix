@@ -215,6 +215,8 @@ def main():
         return
     if not shutil.which("scons"):
         raise RuntimeError("scons is not installed.")
+    if "editor" in selected:
+        subprocess.run([sys.executable, ROOT / "bebix/cpp/build.py", "--setup"], check=True)
     output = BuildOutput(BIN / "build-logs", os.getenv("JOBS") or str(os.cpu_count() or 1))
     try:
         for target in selected:

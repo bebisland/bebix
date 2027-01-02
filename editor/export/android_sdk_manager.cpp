@@ -705,6 +705,21 @@ bool AndroidSDKManager::_is_android_sdk_setup(const String &p_android_sdk_path, 
 				continue;
 			}
 			String package = String(sdk_package.package);
+#ifdef LINUXBSD_ENABLED
+			// Distributions may package the command-line tools separately from the SDK.
+			if (package == "cmdline-tools/latest") {
+				bool installed = false;
+				for (const String &dir : OS::get_singleton()->get_environment("PATH").split(":", false)) {
+					if (FileAccess::exists(dir.path_join("sdkmanager"))) {
+						installed = true;
+						break;
+					}
+				}
+				if (installed) {
+					continue;
+				}
+			}
+#endif
 			Ref<DirAccess> da = DirAccess::open(p_android_sdk_path.path_join(package), &errn);
 			if (errn != OK) {
 				if (r_error) {

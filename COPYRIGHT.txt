@@ -53,6 +53,14 @@ Copyright: 2011, Ole Kniemeyer, MAXON, www.maxon.net
  2007-2014, Juan Linietsky, Ariel Manzur
 License: Expat and Zlib
 
+Files: editor/icons/CppScript.svg
+ editor/icons/CppHeader.svg
+Comment: Material Design Icons (language-cpp and file-code-outline)
+ https://github.com/Templarian/MaterialDesign/tree/master/svg
+ Adapted size and fill for the editor theme.
+Copyright: Pictogrammers contributors
+License: Apache-2.0
+
 Files: misc/dist/linux/org.godotengine.Godot.appdata.xml
 Comment: Linux AppStream Metadata File
 Copyright: 2017-2022, Rémi Verschelde

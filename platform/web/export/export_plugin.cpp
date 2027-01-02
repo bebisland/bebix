@@ -41,6 +41,7 @@
 #include "editor/export/editor_export.h"
 #include "editor/file_system/editor_paths.h"
 #include "editor/import/resource_importer_texture_settings.h"
+#include "editor/script/cpp_project.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/image_texture.h"
@@ -237,7 +238,7 @@ Error EditorExportPlatformWeb::_build_pwa(const Ref<EditorExportPreset> &p_prese
 	// Service worker
 	const String dir = p_path.get_base_dir();
 	const String name = p_path.get_file().get_basename();
-	bool extensions = (bool)p_preset->get("variant/extensions_support");
+	bool extensions = CppProject::enabled() || p_preset->get("variant/extensions_support");
 	bool ensure_crossorigin_isolation_headers = (bool)p_preset->get("progressive_web_app/ensure_cross_origin_isolation_headers");
 	HashMap<String, String> replaces;
 	replaces["___GODOT_VERSION___"] = String::num_int64(OS::get_singleton()->get_unix_time()) + "|" + String::num_int64(OS::get_singleton()->get_ticks_usec());
@@ -363,7 +364,7 @@ void EditorExportPlatformWeb::get_preset_features(const Ref<EditorExportPreset> 
 	} else {
 		r_features->push_back("nothreads");
 	}
-	if (p_preset->get("variant/extensions_support").operator bool()) {
+	if (CppProject::enabled() || p_preset->get("variant/extensions_support").operator bool()) {
 		r_features->push_back("web_extensions");
 	} else {
 		r_features->push_back("web_noextensions");
@@ -435,7 +436,7 @@ bool EditorExportPlatformWeb::has_valid_export_configuration(const Ref<EditorExp
 
 	String err;
 	bool valid = false;
-	bool extensions = (bool)p_preset->get("variant/extensions_support");
+	bool extensions = CppProject::enabled() || p_preset->get("variant/extensions_support");
 	bool thread_support = (bool)p_preset->get("variant/thread_support");
 
 	// Look for export templates (first official, and if defined custom templates).
@@ -520,7 +521,7 @@ Error EditorExportPlatformWeb::export_project(const Ref<EditorExportPreset> &p_p
 	String template_path = p_debug ? custom_debug : custom_release;
 	template_path = template_path.strip_edges();
 	if (template_path.is_empty()) {
-		bool extensions = (bool)p_preset->get("variant/extensions_support");
+		bool extensions = CppProject::enabled() || p_preset->get("variant/extensions_support");
 		bool thread_support = (bool)p_preset->get("variant/thread_support");
 		template_path = find_export_template(_get_template_name(extensions, thread_support, p_debug));
 	}

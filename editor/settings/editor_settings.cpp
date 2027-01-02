@@ -842,6 +842,16 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
 	// Behavior: General
 	_initial_set("text_editor/behavior/general/empty_selection_clipboard", true);
 
+#ifdef LINUXBSD_ENABLED
+	String script_languages = "C++";
+	if (ClassDB::class_exists("GDScript")) {
+		script_languages += ",GDScript";
+	}
+	if (ClassDB::class_exists("CSharpScript")) {
+		script_languages += ",C#";
+	}
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_ENUM, "text_editor/behavior/general/default_script_language", "C++", script_languages + ",Last Used")
+#endif
 	PackedStringArray extensions;
 	if (ClassDB::class_exists("GDScript")) {
 		extensions.push_back("gd");

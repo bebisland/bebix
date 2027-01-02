@@ -221,6 +221,16 @@ FileSystemList::FileSystemList() {
 	popup_editor->connect("popup_hide", callable_mp(this, &FileSystemList::_text_editor_popup_modal_close));
 }
 
+static String cpp_icon_type(const String &p_path, const String &p_type) {
+	if (p_path.has_extension("cpp")) {
+		return "CppScript";
+	}
+	if (p_path.has_extension("h") || p_path.has_extension("hpp")) {
+		return "CppHeader";
+	}
+	return p_type;
+}
+
 Ref<Texture2D> FileSystemDock::_get_tree_item_icon(bool p_is_valid, const String &p_file_type, const String &p_icon_path) {
 	if (!p_icon_path.is_empty()) {
 		Ref<Texture2D> icon = ResourceLoader::load(p_icon_path);
@@ -330,7 +340,7 @@ void FileSystemDock::_create_tree(TreeItem *p_parent, EditorFileSystemDirectory 
 			const String file_metadata = lpath.path_join(file_info.name);
 			file_item->set_text(0, file_info.name);
 			file_item->set_structured_text_bidi_override(0, TextServer::STRUCTURED_TEXT_FILE);
-			file_item->set_icon(0, _get_tree_item_icon(!file_info.import_broken, file_info.type, file_info.icon_path));
+			file_item->set_icon(0, _get_tree_item_icon(!file_info.import_broken, cpp_icon_type(file_metadata, file_info.type), file_info.icon_path));
 			if (da->is_link(file_metadata)) {
 				file_item->set_icon_overlay(0, get_editor_theme_icon(SNAME("LinkOverlay")));
 				// TRANSLATORS: This is a tooltip for a file that is a symbolic link to another file.
@@ -455,7 +465,7 @@ void FileSystemDock::_update_tree(const Vector<String> &p_uncollapsed_paths, boo
 			int index;
 			EditorFileSystemDirectory *dir = EditorFileSystem::get_singleton()->find_file(favorite, &index);
 			if (dir) {
-				icon = _get_tree_item_icon(dir->get_file_import_is_valid(index), dir->get_file_type(index), dir->get_file_icon_path(index));
+				icon = _get_tree_item_icon(dir->get_file_import_is_valid(index), cpp_icon_type(dir->get_file(index), dir->get_file_type(index)), dir->get_file_icon_path(index));
 			} else {
 				icon = get_editor_theme_icon(SNAME("File"));
 			}
@@ -1296,7 +1306,7 @@ void FileSystemDock::_update_file_list(bool p_keep_selection, const Vector<Strin
 		String tooltip = fpath;
 
 		// Select the icons.
-		type_icon = _get_tree_item_icon(!finfo->import_broken, finfo->type, finfo->icon_path);
+		type_icon = _get_tree_item_icon(!finfo->import_broken, cpp_icon_type(fpath, finfo->type), finfo->icon_path);
 		if (!finfo->import_broken) {
 			big_icon = file_thumbnail;
 		} else {

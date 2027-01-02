@@ -47,6 +47,7 @@
 #include "editor/file_system/editor_paths.h"
 #include "editor/import/3d/resource_importer_scene.h"
 #include "editor/inspector/editor_resource_preview.h"
+#include "editor/script/cpp_project.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/settings/project_settings_editor.h"
@@ -332,6 +333,9 @@ void EditorFileSystem::_first_scan_filesystem() {
 	// At the same time, to prevent looping multiple times in all files, it looks for extensions.
 	ep.step(TTR("Loading global class names..."), 1, true);
 	_first_scan_process_scripts(first_scan_root_dir, gdextension_extensions, existing_class_names, extensions);
+	if (CppProject::enabled() && FileAccess::exists(CppProject::EXTENSION)) {
+		extensions.insert(CppProject::EXTENSION);
+	}
 
 	// Removing invalid global class to prevent having invalid paths in ScriptServer.
 	bool save_scripts = _remove_invalid_global_class_names(existing_class_names);
@@ -4148,6 +4152,9 @@ bool EditorFileSystem::_scan_extensions() {
 	HashSet<String> extensions;
 
 	_scan_extensions_dir(d, extensions);
+	if (CppProject::enabled() && FileAccess::exists(CppProject::EXTENSION)) {
+		extensions.insert(CppProject::EXTENSION);
+	}
 
 	return GDExtensionManager::get_singleton()->ensure_extensions_loaded(extensions);
 }
@@ -4184,7 +4191,7 @@ void EditorFileSystem::_update_extensions() {
 		valid_extensions.insert(E);
 	}
 
-	const Vector<String> textfile_ext = ((String)(EDITOR_GET("docks/filesystem/textfile_extensions"))).split(",", false);
+	const Vector<String> textfile_ext = (String(EDITOR_GET("docks/filesystem/textfile_extensions")) + ",cpp,h,hpp").split(",", false);
 	for (const String &E : textfile_ext) {
 		if (valid_extensions.has(E)) {
 			continue;

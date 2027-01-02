@@ -30,6 +30,8 @@
 
 #include "script_create_dialog.h"
 
+#include "cpp_project.h"
+
 #include "core/config/project_settings.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
@@ -116,6 +118,16 @@ static Vector<String> _get_hierarchy(const String &p_class_name) {
 
 void ScriptCreateDialog::_notification(int p_what) {
 	switch (p_what) {
+		case NOTIFICATION_PROCESS: {
+			if (!cpp_pending_path.is_empty()) {
+				_poll_cpp_build();
+			}
+		} break;
+		case NOTIFICATION_VISIBILITY_CHANGED: {
+			if (!is_visible() && !cpp_pending_path.is_empty()) {
+				cpp_closed = true;
+			}
+		} break;
 		case NOTIFICATION_ENTER_TREE: {
 			String last_language = EditorSettings::get_singleton()->get_project_metadata("script_setup", "last_selected_language", "");
 			if (!last_language.is_empty()) {
@@ -155,6 +167,9 @@ void ScriptCreateDialog::_notification(int p_what) {
 				}
 			}
 
+			if (cpp_index >= 0) {
+				language_menu->set_item_icon(cpp_index, get_editor_theme_icon(SNAME("CppScript")));
+			}
 			path_button->set_button_icon(get_editor_theme_icon(SNAME("Folder")));
 			parent_browse_button->set_button_icon(get_editor_theme_icon(SNAME("Folder")));
 			parent_search_button->set_button_icon(get_editor_theme_icon(SNAME("ClassList")));
@@ -191,6 +206,10 @@ String ScriptCreateDialog::_adjust_file_path(const String &p_base_path) const {
 
 	String base_dir = p_base_path.get_base_dir();
 	String file_name = p_base_path.get_file().get_basename();
+	if (cpp_index >= 0 && language_menu->get_selected() == cpp_index) {
+		const String stem = base_dir.path_join(file_name.to_snake_case());
+		return CppProject::is_source(stem + ".cpp") ? stem + ".cpp" : stem + ".hpp";
+	}
 	file_name = EditorNode::adjust_script_name_casing(file_name, static_cast<ScriptLanguage::ScriptNameCasing>(language->get_editor_language()->get_preferred_file_name_casing()));
 	String extension = language->get_extension();
 	return base_dir.path_join(file_name + "." + extension);
@@ -207,6 +226,21 @@ void ScriptCreateDialog::config(const String &p_base_name, const String &p_base_
 	built_in_enabled = p_built_in_enabled;
 	load_enabled = p_load_enabled;
 
+#ifdef LINUXBSD_ENABLED
+	String preferred = EDITOR_GET("text_editor/behavior/general/default_script_language");
+	if (preferred == "Last Used") {
+		preferred = EditorSettings::get_singleton()->get_project_metadata("script_setup", "last_selected_language", "C++");
+	}
+	if (!ClassDB::is_parent_class(p_base_name, "Node") && preferred == "C++") {
+		preferred = "GDScript";
+	}
+	for (int i = 0; i < language_menu->get_item_count(); i++) {
+		if (language_menu->get_item_text(i) == preferred) {
+			language_menu->select(i);
+			break;
+		}
+	}
+#endif
 	_language_changed(language_menu->get_selected());
 
 	if (_can_be_built_in()) {
@@ -224,6 +258,9 @@ bool ScriptCreateDialog::_validate_parent(const String &p_string) {
 		return false;
 	}
 
+	if (cpp_index >= 0 && language_menu->get_selected() == cpp_index) {
+		return ClassDB::is_parent_class(p_string, "Node");
+	}
 	if (can_inherit_from_file && p_string.is_quoted()) {
 		String p = p_string.substr(1, p_string.length() - 2);
 		if (_validate_path(p, true).is_empty()) {
@@ -281,10 +318,27 @@ String ScriptCreateDialog::_validate_path(const String &p_path, bool p_file_must
 		*r_path_valid = true;
 	}
 
+	if (cpp_index >= 0 && language_menu->get_selected() == cpp_index) {
+		if (p.has_extension("h") && CppProject::is_source(p)) {
+			return {};
+		}
+		if (!p.has_extension("hpp") && !p.has_extension("cpp")) {
+			return TTRC("Choose a .hpp or .cpp file.");
+		}
+		const String name = CppProject::class_name(p);
+		const String registered = CppProject::source_path(name);
+		if (!registered.is_empty() && registered != p) {
+			return vformat(TTR("Class %s already belongs to %s."), name, registered);
+		}
+		if (registered != p && (FileAccess::exists(p) || (p.has_extension("cpp") && FileAccess::exists(p.get_basename() + ".h")))) {
+			return TTRC("Unregistered C++ source or header already exists. Choose a different filename.");
+		}
+		return {};
+	}
 	// Check file extension.
 	bool found = false;
 	bool match = false;
-	for (int l = 0; l < language_menu->get_item_count(); l++) {
+	for (int l = 0; l < ScriptServer::get_language_count(); l++) {
 		if (p.has_extension(ScriptServer::get_language(l)->get_extension())) {
 			found = true;
 			match = l == language_menu->get_selected();
@@ -341,7 +395,39 @@ void ScriptCreateDialog::_template_changed(int p_template) {
 	validation_panel->set_message(MSG_ID_TEMPLATE, template_info, EditorValidationPanel::MSG_INFO, false);
 }
 
+void ScriptCreateDialog::_poll_cpp_build() {
+	if (CppProject::is_creating()) {
+		const int elapsed = (OS::get_singleton()->get_ticks_msec() - cpp_started) / 1000;
+		set_ok_button_text(vformat(TTR("Building C++... %d s"), elapsed));
+		get_ok_button()->set_disabled(true);
+		return;
+	}
+	set_process(false);
+	const String path = cpp_pending_path;
+	const String error = CppProject::finish_create(path, cpp_pending_base);
+	cpp_pending_path.clear();
+	language_menu->set_disabled(false);
+	get_cancel_button()->set_text(TTR("Cancel"));
+	_path_changed(file_path->get_text());
+	if (cpp_closed || !is_visible()) {
+		return;
+	}
+	if (!error.is_empty()) {
+		alert->set_text(error);
+		alert->popup_centered();
+		return;
+	}
+	emit_signal(SNAME("cpp_class_created"), CppProject::class_name(path));
+	hide();
+	if (bool(EDITOR_GET("docks/filesystem/automatically_open_created_scripts"))) {
+		EditorNode::get_singleton()->load_resource(path);
+	}
+}
+
 void ScriptCreateDialog::ok_pressed() {
+	if (!cpp_pending_path.is_empty()) {
+		return;
+	}
 	if (missing_base_dir) {
 		String path = file_path->get_text();
 		Error err = EditorFileSystem::get_singleton()->make_dir_recursive(path.strip_edges().get_base_dir());
@@ -352,7 +438,26 @@ void ScriptCreateDialog::ok_pressed() {
 		}
 	}
 
-	if (is_new_script_created) {
+	if (cpp_index >= 0 && language_menu->get_selected() == cpp_index) {
+		String path = ProjectSettings::get_singleton()->localize_path(file_path->get_text().strip_edges());
+		if (path.has_extension("h")) {
+			path = CppProject::source_path(CppProject::class_name(path));
+		}
+		const String error = CppProject::start_create(path, parent_name->get_text());
+		if (!error.is_empty()) {
+			alert->set_text(error);
+			alert->popup_centered();
+			return;
+		}
+		cpp_pending_path = path;
+		cpp_pending_base = parent_name->get_text();
+		cpp_closed = false;
+		cpp_started = OS::get_singleton()->get_ticks_msec();
+		language_menu->set_disabled(true);
+		get_ok_button()->set_disabled(true);
+		get_cancel_button()->set_text(TTR("Close without attaching"));
+		set_process(true);
+	} else if (is_new_script_created) {
 		_create_new();
 		if (_can_be_built_in()) {
 			// Only save state of built-in checkbox if it's enabled.
@@ -368,6 +473,7 @@ void ScriptCreateDialog::ok_pressed() {
 }
 
 Ref<Script> ScriptCreateDialog::create_builtin_script(const String &p_base_name, const String &p_node_name) {
+	config(p_base_name, String("res://").path_join(p_node_name));
 	int index = language_menu->get_selected();
 	if (index < 0 || index >= ScriptServer::get_language_count() || !ScriptServer::get_language(index)->supports_builtin_mode()) {
 		index = -1;
@@ -381,9 +487,8 @@ Ref<Script> ScriptCreateDialog::create_builtin_script(const String &p_base_name,
 			return Ref<Script>();
 		}
 		language_menu->select(index);
+		_language_changed(index);
 	}
-
-	config(p_base_name, String("res://").path_join(p_node_name));
 	built_in->set_pressed(true);
 	_built_in_pressed();
 	// The dialog normally refreshes the templates on the next frame.
@@ -445,13 +550,14 @@ void ScriptCreateDialog::_load_exist() {
 }
 
 void ScriptCreateDialog::_language_changed(int l) {
-	language = ScriptServer::get_language(l);
-	if (language == nullptr) {
+	const bool cpp = cpp_index >= 0 && l == cpp_index;
+	language = cpp ? nullptr : ScriptServer::get_language(l);
+	if (!cpp && language == nullptr) {
 		return;
 	}
 
-	can_inherit_from_file = language->can_inherit_from_file();
-	supports_built_in = language->supports_builtin_mode();
+	can_inherit_from_file = !cpp && language->can_inherit_from_file();
+	supports_built_in = !cpp && language->supports_builtin_mode();
 	if (!supports_built_in) {
 		is_built_in = false;
 	}
@@ -499,7 +605,7 @@ void ScriptCreateDialog::_browse_path(bool browse_parent, bool p_save) {
 	file_browse->set_customization_flag_enabled(FileDialog::CUSTOMIZATION_OVERWRITE_WARNING, false);
 
 	file_browse->clear_filters();
-	file_browse->add_filter("*." + ScriptServer::get_language(language_menu->get_selected())->get_extension());
+	file_browse->add_filter(language ? "*." + language->get_extension() : "*.hpp,*.cpp,*.h");
 
 	file_browse->set_current_path(file_path->get_text());
 	file_browse->popup_file_dialog();
@@ -558,6 +664,9 @@ void ScriptCreateDialog::_path_changed(const String &p_path) {
 
 void ScriptCreateDialog::_update_template_menu() {
 	if (language == nullptr) {
+		template_menu->clear();
+		template_list.clear();
+		validation_panel->set_message(MSG_ID_TEMPLATE, TTRC("Use .hpp for a single C++ header or .cpp for a source and header pair."), EditorValidationPanel::MSG_INFO, false);
 		return;
 	}
 	bool is_language_using_templates = language->is_using_templates();
@@ -701,6 +810,7 @@ void ScriptCreateDialog::_update_dialog() {
 	name_controls[0]->set_visible(is_built_in);
 	name_controls[1]->set_visible(is_built_in);
 
+	const bool cpp = cpp_index >= 0 && language_menu->get_selected() == cpp_index;
 	bool is_new_file = is_built_in || is_new_script_created;
 
 	parent_name->set_editable(is_new_file);
@@ -714,7 +824,7 @@ void ScriptCreateDialog::_update_dialog() {
 		validation_panel->set_message(MSG_ID_SCRIPT, TTRC("Built-in script (into scene file)."), EditorValidationPanel::MSG_OK);
 	} else if (missing_base_dir) {
 		validation_panel->set_message(MSG_ID_SCRIPT, TTRC("Base path is invalid, the target folder will be created automatically."), EditorValidationPanel::MSG_WARNING);
-	} else if (!is_new_script_created) {
+	} else if (!cpp && !is_new_script_created) {
 		if (load_enabled) {
 			template_inactive_message = TTRC("Using existing script file.");
 			validation_panel->set_message(MSG_ID_SCRIPT, TTRC("Will load an existing script file."), EditorValidationPanel::MSG_OK);
@@ -723,6 +833,25 @@ void ScriptCreateDialog::_update_dialog() {
 		}
 	}
 
+	use_templates->set_disabled(cpp);
+	if (cpp) {
+		template_menu->set_disabled(true);
+		template_menu->add_item("godot-cpp");
+		const String path = ProjectSettings::get_singleton()->localize_path(file_path->get_text().strip_edges());
+		if (!cpp_pending_path.is_empty()) {
+			file_path->set_editable(false);
+			path_button->set_disabled(true);
+			parent_name->set_editable(false);
+			parent_search_button->set_disabled(true);
+			validation_panel->set_message(MSG_ID_SCRIPT, vformat(TTR("Building %s. The first build compiles godot-cpp and can take a while."), cpp_pending_path.get_file()), EditorValidationPanel::MSG_INFO, false);
+		} else if (CppProject::is_source(path)) {
+			set_ok_button_text(load_enabled ? TTR("Build and Attach") : TTR("Rebuild and Open"));
+			validation_panel->set_message(MSG_ID_SCRIPT, TTR("Builds the existing C++ class."), EditorValidationPanel::MSG_INFO, false);
+		} else {
+			validation_panel->set_message(MSG_ID_SCRIPT, TTR("Set Inherits to the node type you want to attach this C++ class to, e.g. Node3D."), EditorValidationPanel::MSG_INFO, false);
+		}
+		return;
+	}
 	// Show templates list if needed.
 	if (is_using_templates) {
 		// Check if at least one suitable template has been found.
@@ -875,6 +1004,7 @@ String ScriptCreateDialog::_get_script_origin_label(const ScriptLanguage::Templa
 void ScriptCreateDialog::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("config", "inherits", "path", "built_in_enabled", "load_enabled"), &ScriptCreateDialog::config, DEFVAL(true), DEFVAL(true));
 
+	ADD_SIGNAL(MethodInfo("cpp_class_created", PropertyInfo(Variant::STRING, "class_name")));
 	ADD_SIGNAL(MethodInfo("script_created", PropertyInfo(Variant::OBJECT, "script", PROPERTY_HINT_RESOURCE_TYPE, Script::get_class_static())));
 }
 
@@ -944,6 +1074,10 @@ ScriptCreateDialog::ScriptCreateDialog() {
 		language_menu->select(0);
 	}
 
+#ifdef LINUXBSD_ENABLED
+	cpp_index = language_menu->get_item_count();
+	language_menu->add_item("C++");
+#endif
 	language_menu->connect(SceneStringName(item_selected), callable_mp(this, &ScriptCreateDialog::_language_changed));
 
 	/* Inherits */

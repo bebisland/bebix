@@ -56,6 +56,7 @@
 #include "editor/export/editor_export_plugin.h"
 #include "editor/file_system/editor_file_system.h"
 #include "editor/file_system/editor_paths.h"
+#include "editor/script/cpp_project.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
@@ -594,6 +595,22 @@ String EditorExportPlatform::get_official_debugsymbols_file_name(const String &p
 }
 
 String EditorExportPlatform::find_export_template(const String &p_template_file_name, String *r_err) const {
+#ifdef BEBIX
+	if (CppProject::enabled()) {
+		String file;
+		if (p_template_file_name == "windows_release_x86_64.exe") {
+			file = "godot.windows.template_release.x86_64.llvm.exe";
+		} else if (p_template_file_name == "web_dlink_nothreads_release.zip") {
+			file = "godot.web.template_release.wasm32.nothreads.dlink.zip";
+		} else if (p_template_file_name == "android_release.apk" || p_template_file_name == "android_source.zip") {
+			file = p_template_file_name;
+		}
+		const String local = OS::get_singleton()->get_executable_path().get_base_dir().path_join(file);
+		if (!file.is_empty() && FileAccess::exists(local)) {
+			return local;
+		}
+	}
+#endif
 	String current_version = GODOT_VERSION_FULL_CONFIG;
 	String template_path = EditorPaths::get_singleton()->get_export_templates_dir().path_join(current_version).path_join(p_template_file_name);
 
@@ -1298,6 +1315,10 @@ Error EditorExportPlatform::_export_project_files(const Ref<EditorExportPreset> 
 }
 
 Error EditorExportPlatform::export_project_files(const Ref<EditorExportPreset> &p_preset, bool p_debug, SaveFileFunction p_save_func, RemoveFileFunction p_remove_func, void *p_udata, SaveSharedObjectFunction p_so_func) {
+	if (CppProject::enabled() && !CppProject::build_export(p_preset)) {
+		add_message(EXPORT_MESSAGE_ERROR, "godot-cpp", TTR("Could not build the game's GDExtension. See the build log."));
+		return ERR_COMPILATION_FAILED;
+	}
 	//figure out paths of files that will be exported
 	HashSet<String> paths;
 	Vector<String> path_remaps;
@@ -1344,6 +1365,9 @@ Error EditorExportPlatform::export_project_files(const Ref<EditorExportPreset> &
 		}
 	}
 
+	if (CppProject::enabled()) {
+		paths.insert(CppProject::EXTENSION);
+	}
 	//add native icons to non-resource include list
 	_edit_filter_list(paths, String("*.icns"), false);
 	_edit_filter_list(paths, String("*.ico"), false);
@@ -1805,6 +1829,12 @@ Error EditorExportPlatform::export_project_files(const Ref<EditorExportPreset> &
 	String config_file = "project.binary";
 	String engine_cfb = EditorPaths::get_singleton()->get_temp_dir().path_join("tmp" + config_file);
 	ProjectSettings::CustomMap custom_map = get_custom_project_settings(p_preset);
+#ifdef BEBIX
+	// Stock and older templates don't share Bebix's default main scene.
+	if (!custom_map.has("application/run/main_scene")) {
+		custom_map["application/run/main_scene"] = GLOBAL_GET("application/run/main_scene");
+	}
+#endif
 	ProjectSettings::get_singleton()->save_custom(engine_cfb, custom_map, custom_list);
 	Vector<uint8_t> data = FileAccess::get_file_as_bytes(engine_cfb);
 	DirAccess::remove_file_or_error(engine_cfb);

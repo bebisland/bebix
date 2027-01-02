@@ -4785,9 +4785,16 @@ void EditorInspector::update_tree() {
 			continue;
 		}
 
-		if (p.name == "script" && (hide_script || bool(object->call(SNAME("_hide_script_from_inspector"))))) {
-			// Hide script variables from inspector if required.
-			continue;
+		if (p.name == "script") {
+			if (hide_script || bool(object->call(SNAME("_hide_script_from_inspector")))) {
+				continue;
+			}
+			if (object->is_class("TextFile")) {
+				const String path = Object::cast_to<Resource>(object)->get_path();
+				if (path.has_extension("cpp") || path.has_extension("hpp") || path.has_extension("h")) {
+					continue;
+				}
+			}
 		}
 
 		if (p.name.begins_with("metadata/") && bool(object->call(SNAME("_hide_metadata_from_inspector")))) {

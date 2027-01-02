@@ -92,6 +92,8 @@ class EditorResourcePicker : public HBoxContainer {
 
 	void _update_resource_preview(const String &p_path, const Ref<Texture2D> &p_preview, const Ref<Texture2D> &p_small_preview, ObjectID p_obj);
 
+	String _cpp_source() const;
+	String _dropped_cpp_source(const Dictionary &p_data) const;
 	void _resource_selected();
 	void _resource_changed();
 	void _file_selected(const String &p_path);
@@ -174,10 +176,11 @@ class EditorScriptPicker : public EditorResourcePicker {
 
 	enum ExtraMenuOption {
 		OBJ_MENU_NEW_SCRIPT = 50,
-		OBJ_MENU_EXTEND_SCRIPT = 51
+		OBJ_MENU_EXTEND_SCRIPT = 51,
+		OBJ_MENU_CLEAR_CPP = 52
 	};
 
-	Node *script_owner = nullptr;
+	ObjectID script_owner_id;
 	void _create_builtin_script();
 	void _notification(int p_what);
 

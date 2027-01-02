@@ -58,6 +58,7 @@
 #include "editor/scene/canvas_item_editor_plugin.h"
 #include "editor/scene/rename_dialog.h"
 #include "editor/scene/reparent_dialog.h"
+#include "editor/script/cpp_project.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_feature_profile.h"
@@ -2715,6 +2716,59 @@ void SceneTreeDock::_do_reparent(Node *p_new_parent, int p_position_in_parent, V
 	undo_redo->commit_action();
 }
 
+void SceneTreeDock::_cpp_class_created(const String &p_class) {
+	_apply_cpp_class(Object::cast_to<Node>(ObjectDB::get_instance(cpp_target)), p_class);
+}
+
+void SceneTreeDock::attach_cpp_script(Node *p_node, const String &p_path) {
+	ERR_FAIL_NULL(p_node);
+	if (p_path.is_empty()) {
+		if (!CppProject::source_path(p_node->get_class_name()).is_empty()) {
+			_apply_cpp_class(p_node, ClassDB::get_parent_class(p_node->get_class()));
+		}
+		return;
+	}
+	if (!CppProject::is_source(p_path)) {
+		EditorNode::get_singleton()->show_warning(TTR("Choose a C++ script created in this project."));
+		return;
+	}
+	const String name = CppProject::class_name(p_path);
+	if (!ClassDB::class_exists(name)) {
+		EditorNode::get_singleton()->show_warning(vformat(TTR("The C++ class %s is not loaded. Rebuild it using Attach Script."), name));
+		return;
+	}
+	_apply_cpp_class(p_node, name);
+}
+
+void SceneTreeDock::_apply_cpp_class(Node *target, const String &p_class) {
+	if (!profile_allow_script_editing || !target || !edited_scene || (target != edited_scene && target->get_owner() != edited_scene) ||
+			Ref<Script>(target->get_script()).is_valid()) {
+		EditorNode::get_singleton()->show_warning(TTR("Select a local node or scene instance without an attached script."));
+		return;
+	}
+	if (target->get_class() == p_class) {
+		return;
+	}
+	const String base = CppProject::source_path(target->get_class_name()).is_empty() ? target->get_class() : String(ClassDB::get_parent_class(target->get_class()));
+	if (!ClassDB::is_parent_class(p_class, base)) {
+		EditorNode::get_singleton()->show_warning(vformat(TTR("%s extends %s. To attach it to %s, create a C++ script with Inherits set to %s."), p_class, ClassDB::get_parent_class(p_class), target->get_name(), base));
+		return;
+	}
+	Node *replacement = Object::cast_to<Node>(ClassDB::instantiate(p_class));
+	ERR_FAIL_NULL(replacement);
+	replacement->set_scene_instance_state(target->get_scene_instance_state());
+	replacement->set_scene_inherited_state(target->get_scene_inherited_state());
+	replacement->set_unique_scene_id(target->get_unique_scene_id());
+	const bool linked = target != edited_scene && target->is_instance();
+	const bool editable = linked && edited_scene->is_editable_instance(target);
+	replace_node(target, replacement);
+	if (linked) {
+		edited_scene->set_editable_instance(replacement, editable);
+	}
+	scene_tree->set_selected(replacement, false);
+	_update_script_button();
+}
+
 void SceneTreeDock::_script_created(Ref<Script> p_script) {
 	_attach_script(p_script, editor_selection->get_top_selected_node_list());
 }
@@ -2784,9 +2838,13 @@ void SceneTreeDock::_shader_created(Ref<Shader> p_shader) {
 }
 
 void SceneTreeDock::_script_creation_closed() {
+	if (script_create_dialog->is_visible()) {
+		return;
+	}
+	cpp_target = ObjectID();
+	script_create_dialog->disconnect("cpp_class_created", callable_mp(this, &SceneTreeDock::_cpp_class_created));
 	script_create_dialog->disconnect("script_created", callable_mp(this, &SceneTreeDock::_script_created));
-	script_create_dialog->disconnect(SceneStringName(confirmed), callable_mp(this, &SceneTreeDock::_script_creation_closed));
-	script_create_dialog->disconnect("canceled", callable_mp(this, &SceneTreeDock::_script_creation_closed));
+	script_create_dialog->disconnect(SceneStringName(visibility_changed), callable_mp(this, &SceneTreeDock::_script_creation_closed));
 }
 
 void SceneTreeDock::_shader_creation_closed() {
@@ -3138,7 +3196,7 @@ void SceneTreeDock::_update_script_button() {
 						can_extend_script = true;
 					}
 				} else {
-					can_create_script = true;
+					can_create_script = CppProject::source_path(n->get_class_name()).is_empty();
 				}
 			}
 
@@ -3981,6 +4039,10 @@ void SceneTreeDock::_files_dropped(const Vector<String> &p_files, Node *p_to_nod
 
 void SceneTreeDock::_script_dropped(const String &p_file, Node *p_to_node) {
 	ERR_FAIL_NULL(p_to_node);
+	if (CppProject::is_source(p_file)) {
+		attach_cpp_script(p_to_node, p_file);
+		return;
+	}
 
 	Ref<Script> scr = ResourceLoader::load(p_file);
 	ERR_FAIL_COND(scr.is_null());
@@ -4192,7 +4254,7 @@ void SceneTreeDock::_tree_rmb(const Vector2 &p_menu_pos) {
 			existing_script_removable = false;
 		}
 
-		if (selected->has_meta(SceneStringName(_custom_type_script))) {
+		if (selected->has_meta(SceneStringName(_custom_type_script)) || !CppProject::source_path(selected->get_class_name()).is_empty()) {
 			allow_attach_new_script = false;
 		}
 		END_SECTION()
@@ -4623,6 +4685,11 @@ void SceneTreeDock::attach_script_to_selected(bool p_extend) {
 	}
 
 	Ref<Script> existing = selected->get_script();
+	const String cpp = CppProject::source_path(selected->get_class_name());
+	if (!cpp.is_empty() && existing.is_null() && FileAccess::exists(cpp)) {
+		EditorNode::get_singleton()->load_resource(cpp);
+		return;
+	}
 
 	String path = selected->get_scene_file_path();
 	if (path.is_empty()) {
@@ -4648,9 +4715,10 @@ void SceneTreeDock::attach_script_to_selected(bool p_extend) {
 		return;
 	}
 
+	cpp_target = selected->get_instance_id();
+	script_create_dialog->connect("cpp_class_created", callable_mp(this, &SceneTreeDock::_cpp_class_created));
 	script_create_dialog->connect("script_created", callable_mp(this, &SceneTreeDock::_script_created));
-	script_create_dialog->connect(SceneStringName(confirmed), callable_mp(this, &SceneTreeDock::_script_creation_closed));
-	script_create_dialog->connect("canceled", callable_mp(this, &SceneTreeDock::_script_creation_closed));
+	script_create_dialog->connect(SceneStringName(visibility_changed), callable_mp(this, &SceneTreeDock::_script_creation_closed));
 	script_create_dialog->set_inheritance_base_type("Node");
 	script_create_dialog->config(inherits, path);
 	script_create_dialog->popup_centered();
